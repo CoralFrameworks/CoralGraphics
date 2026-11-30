@@ -239,7 +239,7 @@ documented escape hatch, and it is not a workaround: it is the intended way to r
 macOS, OpenGL ES 3.0+ on Android and iOS. `getPlatformGlDialect()` reports it, and
 `DeviceConfiguration::glDialect` is empty by default so that device creation takes the platform's own.
 New code should branch on a capability or on the presence of an entry point rather than on the dialect
-name wherever that is possible; see `docs/backend/OpenGLBackend.md` §7.
+name wherever that is possible.
 
 **macOS.** CGL provides the context (`GlPlatformCgl.cpp`), and 4.1 core is the ceiling -- Apple stopped
 at that version. Two details follow from it. The driver has no `GL_ARB_shading_language_420pack`, so
@@ -267,8 +267,7 @@ encoders, not command lists), the render pass is a transient descriptor rather t
 sets are CPU state that the command buffer binds on the encoder, and `(set, binding)` becomes a flat
 argument slot assigned by the pipeline layout (the convention and its reserved ranges are in
 `MetalEnums.h`). MSL is generated at *pipeline* creation rather than at module creation because the slot
-assignment is a property of the pipeline layout. `Metal后端实现进度与问题记录.md` records the status, the
-limitations and the defects found while bringing it up.
+assignment is a property of the pipeline layout.
 
 **Errors.** Every operation that can fail returns `Result`. Nothing throws across the API boundary,
 including from SPIRV-Cross, whose `CompilerError` is caught in `ShaderCross.cpp` and turned into
@@ -462,8 +461,7 @@ The Android build uses the OpenGL ES configuration, so `android/coral-android/bu
 or the JNI layer compiles GLSL at run time, and the device path is SPIR-V in (embedded) -> `#version 310 es`
 out (SPIRV-Cross). shaderc, glslang and SPIRV-Tools are then not on the JNI link line at all. The Vulkan
 backend, including its Vulkan 1.0/1.1 render-pass fallback, is verified separately by the
-`vulkan_demo --verify` cases in the examples project; its status and limitations are recorded in
-`GPU后端支持Vulkan进度与问题记录.md`.
+`vulkan_demo --verify` cases in the examples project.
 
 Turning either wrapper off does not take GLSL away from the OpenGL backend, but it narrows which route
 reaches it. `ShaderModuleDescriptor::Language::GLSL` compiles the source to SPIR-V and then translates
@@ -1229,8 +1227,7 @@ checks that the emoji row produced thousands of coloured pixels across several g
 with no outline, so that row exercises `Canvas::drawText`'s bitmap-glyph path rather than its outline path. The check
 is skipped, with a note, when the font is not beside the build; everything else still runs. `--verify` prints every
 measurement, writes `vulkan_demo.png`, and sets the exit code (77 when there is no Vulkan device). The window mode
-presents the same scene with an animated element and reports the granted present mode. See
-`GPU后端支持Vulkan进度与问题记录.md` for the backend's design, its limitations, and the regression results.
+presents the same scene with an animated element and reports the granted present mode.
 
 Every resource is optional and resolved by walking up from the current directory, so it runs from a build tree or the
 repository root. A missing font or image is reported, drawn into the picture's footer, and the scene adapts.
@@ -1772,7 +1769,7 @@ see either problem and passes -- which is its own small lesson about which stati
 
 ## Adding a backend
 
-See [`docs/backend/PortingAGuide.md`](../../docs/backend/PortingAGuide.md). The short version: implement
+The short version: implement
 `Device`, `Queue` and `CommandBuffer` in `src/<backend>/`, use `HandlePool` for resources, probe
 capabilities honestly with reasons, add device-free tests for the parts that do not need hardware, and
 add the backend to `PlatformRunner::expectedBackends` so the device-level suite exercises it from that

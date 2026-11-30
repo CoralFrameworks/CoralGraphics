@@ -319,7 +319,7 @@ public:
    * The point of this entry point is the frame a retained UI wants to hand over: a root list plus one
    * list per repaint boundary, in paint order, none of them copied. A frame that is exactly one borrowed
    * list takes the existing zero-copy path. Until the renderer records several lists into one command
-   * buffer (milestone M1b of `docs/R3R4帧装配与合成层项目.md`), every other frame is merged into one
+   * buffer, every other frame is merged into one
    * list first, and that merge is the cost this entry point exists to remove.
    *
    * A non-empty `clip` is applied as the submission's scissor and a non-zero `translation` to the
@@ -415,7 +415,7 @@ public:
    * **Consuming is the difference from `submitRecording`**, which lends a list and lets the caller keep it: use this
    * one when the recording is finished with (one frame per list, the parallel case above), and that one when the same
    * recording is drawn again on later frames. A caller that has a list it wants to keep can also hand a copy here
-   * (`DrawList::clone`), which costs 3.6-4.3 ms on the demo scene against borrowing's nothing (4.1.40/4.1.41).
+   * (`DrawList::clone`), which costs 3.6-4.3 ms on the demo scene against borrowing's nothing.
    */
   bool addDrawList(DrawList&& list);
 
@@ -423,10 +423,10 @@ public:
    * Renders @p list in this surface's next frame **without taking ownership of it**.
    *
    * The retained path: a caller that keeps a display list -- recorded once, drawn every frame -- lends the same list here
-   * on each frame instead of re-recording the scene, and instead of giving the list up. Measured on the demo scene
-   * (`路径边缘抗锯齿设计与现状.md` 4.1.40), re-recording costs ~130 ms a frame against `submit`'s ~13 ms, and the copy
+   * on each frame instead of re-recording the scene, and instead of giving the list up. Measured on the demo scene,
+   * re-recording costs ~130 ms a frame against `submit`'s ~13 ms, and the copy
    * `addDrawList` would need costs 3.6-4.3 ms -- so lending is the cheapest of the three, and a frame that is one lent
-   * list is submitted exactly as it stands, with no copy anywhere (4.1.41).
+   * list is submitted exactly as it stands, with no copy anywhere.
    *
    * ## Where the list comes from
    *
@@ -498,7 +498,7 @@ public:
    * `lastFrameDrawCallCount()` minus these three is everything else -- rectangles, gradients, composites, masks -- so the
    * four numbers together are a breakdown rather than four separate facts. They exist because "the frame is bound by draw
    * calls" is only actionable once it says *which* draws, which is the measurement behind the field atlas and the
-   * batching that followed it (`路径边缘抗锯齿设计与现状.md` 4.1.12 and 4.1.13).
+   * batching that followed it.
    */
   [[nodiscard]] uint32_t lastFrameCoverageDrawCallCount() const noexcept;
   [[nodiscard]] uint32_t lastFrameImageDrawCallCount() const noexcept;
@@ -530,8 +530,8 @@ public:
   /**
    * @return milliseconds the last frame's **coverage-field generation** took, as wall clock.
    *
-   * The first of the two stages the coverage-field route is split into (see `覆盖率` in
-   * `路径边缘抗锯齿设计与现状.md`, step S5): a path is recorded as a field *request*, and the coverage itself is
+   * The first of the two stages the coverage-field route is split into: a path is recorded as a field *request*, and
+   * the coverage itself is
    * rasterised by the renderer -- on the job pool when the surface was configured with one -- before anything is drawn.
    *
    * Wall clock rather than the sum over tasks that `lastFramePrecompileMilliseconds` reports, because the question this
@@ -608,7 +608,7 @@ public:
    * every frame -- it is a measurement of what a bounded content-keyed field table *could* serve, not such a table. The
    * frame-level cache (`lastFrameCoverageFieldsReused`) is all-or-nothing over the whole frame, so a frame in which one
    * thing moved reuses nothing at all; these two numbers are what say how much of that is unavoidable. Measured on the
-   * demo: see 4.1.43, which is the round that asked and the answer it got.
+   * demo: the probe below is what asked the question and what answers it.
    */
   [[nodiscard]] uint32_t lastFrameFieldReuseWindowHits() const noexcept;
   /** How many fields that frame asked for, so the hits above can be read as a fraction. */

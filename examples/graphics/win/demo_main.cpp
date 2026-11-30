@@ -113,7 +113,7 @@ struct Options {
    * frame's.
    *
    * The measurement the cross-frame field cache made necessary: `--frames N` draws an *identical* scene N times, which is
-   * the case the cache covers completely (every field reused, `4.1.35`), and a UI that animates is the case it does not.
+   * the case the cache covers completely (every field reused), and a UI that animates is the case it does not.
    * A sub-pixel translation is the smallest change that reaches every field's device-space geometry -- so every frame is a
    * miss, and the stage table that follows is what an animated frame costs. It is the same kind of flag as `--frames` and
    * `--jobs`: a command rather than an edit, for a question that can only be answered by running the real scene.
@@ -122,7 +122,7 @@ struct Options {
   /**
    * Record the scene **once** into a list the demo owns, and submit a copy of it on every frame.
    *
-   * The measurement flag for the retained form of the API: 4.1.38 and 4.1.39 measured the recording stage at ~100 ms a
+   * The measurement flag for the retained form of the API: the recording stage was measured at ~100 ms a
    * frame against `submit`'s ~13 ms, so a caller that keeps its recording pays a copy instead. This flag is what makes
    * that a command, and its report says what the copy costs -- which is the whole question, and it is *not* the same as
    * "submit twice" (the copy is what a caller without a display list would not pay).
@@ -136,7 +136,7 @@ struct Options {
    *
    * The animation case the field cache cannot serve at the *frame* level: --jitter moves everything, which no cache
    * of any shape could reuse, while this moves one panel -- which is the workload a bounded content-keyed field table is
-   * supposed to pay for. CORAL_TRACE_FIELD_REUSE=<depth> is what measures whether it would (4.1.43).
+   * supposed to pay for. CORAL_TRACE_FIELD_REUSE=<depth> is what measures whether it would.
    */
   bool animate = false;
   bool help = false;
@@ -448,7 +448,7 @@ graphics::gpu::DrawList cloneList(const graphics::gpu::DrawList& list) {
  * rest stays exactly where it is. The Lottie panel advances by a tenth of a second a frame, so the gears turn and the
  * 22 SVG documents, the text and the panels do not. The field cache is all-or-nothing over the whole frame, so the
  * *frame* misses -- which is the case a per-field table would answer, and the case `CORAL_TRACE_FIELD_REUSE` was added to
- * measure (4.1.43).
+ * measure.
  */
 void drawSceneForFrame(graphics::Canvas& canvas, const demo::LoadedResources& loaded, const int frameIndex,
         const bool jitter, const bool animate = false) {
@@ -565,7 +565,7 @@ GpuFrame renderGpu(const demo::LoadedResources& loaded, const backend::Backend p
   //
   // That measurement was recorded without a build type, and a later one showed why that matters: the coverage-field
   // stage was measured **3.4x faster** with the pool in Release and **2.6x slower** in Debug, the same code and the same
-  // pixels (`路径边缘抗锯齿设计与现状.md` 4.1.9). So the note above is not evidence about a release build, and the
+  // pixels. So the note above is not evidence about a release build, and the
   // question it settles is re-openable with one command rather than an edit:
   //
   //   out/graphics_demo/bin/Release/graphics_demo.exe --backend gpu --frames 3
@@ -642,7 +642,7 @@ GpuFrame renderGpu(const demo::LoadedResources& loaded, const backend::Backend p
   // ## The retained path: record the scene **once**, submit it every frame
   //
   // `--retained` records the scene into a list the *caller* owns and then hands the surface a copy of it each frame,
-  // which is the form a UI with a display list uses -- and the one the measurement of 4.1.38/4.1.39 says is worth having:
+  // which is the form a UI with a display list uses -- and the one the measurement says is worth having:
   // re-recording the scene costs ~100 ms a frame against `submit`'s ~13 ms, so a caller that keeps its recording pays the
   // copy instead of the recording. That copy is what this flag measures, because it is the whole question: the ~22 MB a
   // `DrawList` holds (41849 commands, 41084 field requests, the flattened points) against 40000 path renders.
@@ -662,7 +662,7 @@ GpuFrame renderGpu(const demo::LoadedResources& loaded, const backend::Backend p
       return frame;
     }
     recorder->clear(graphics::Color::MakeRGBA8(12, 14, 20, 255));
-    // Timed, because this one recording *is* what a caller without a display list pays every frame (4.1.39).
+    // Timed, because this one recording *is* what a caller without a display list pays every frame.
     const auto onceStart = std::chrono::steady_clock::now();
     drawSceneForFrame(*recorder, loaded, 0, jitter, animate);
     recordedOnceMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - onceStart).count();
@@ -679,7 +679,7 @@ GpuFrame renderGpu(const demo::LoadedResources& loaded, const backend::Backend p
   if (retained) {
     // The retained path: the surface **borrows** the list (`submitRecording`), so the frame pays neither a re-recording
     // nor a copy. The clone is measured once rather than every frame, because it is the price of the *other* way to keep
-    // a recording -- the one a caller without `submitRecording` has to pay, which 4.1.40 measured per frame at 3.6-4.3 ms.
+    // a recording -- the one a caller without `submitRecording` has to pay, which was measured per frame at 3.6-4.3 ms.
     const auto probeStart = std::chrono::steady_clock::now();
     graphics::gpu::DrawList probe = cloneList(*recorded);
     retainedCloneMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - probeStart).count();

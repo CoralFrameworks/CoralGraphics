@@ -248,8 +248,7 @@ struct DrawList {
      *
      * A `Coverage` command names a field the same way an `Image` command names a bitmap, and the two indices are
      * independent because a command is one or the other. The field is what makes an edge antialiased on the GPU: the
-     * fragment stage samples it bilinearly, which is the definition shared with the software rasterizer -- see
-     * `覆盖率` in `路径边缘抗锯齿设计与现状.md` and the S1-S3 steps in it.
+     * fragment stage samples it bilinearly, which is the definition shared with the software rasterizer.
      */
     uint32_t coverageField = kNoCoverageField;
 
@@ -390,7 +389,7 @@ struct DrawList {
    * `Surface::drawCoverageField` hands over a field that is already rasterised, so its `texels` are set. A path goes
    * the other way: `GraphiteCanvasBackend::recordCoverageField` records the field's **lattice** -- the device rectangle
    * it covers, which must be pixel-aligned -- and names the contours to rasterise, leaving `texels` empty for the
-   * renderer's resolve stage to fill. That is step S5 of the plan: the record thread stops rasterising, and the
+   * renderer's resolve stage to fill. That is the split the coverage-field route makes: the record thread stops rasterising, and the
    * rasterising becomes one explicit stage that can run on the job pool.
    *
    * The request is therefore *self-describing* -- lattice, fill rule and contours -- rather than a reference to the
@@ -466,7 +465,7 @@ struct DrawList {
    * hand-off to a submit thread is a move -- but a caller that wants to submit the **same** recording on every frame (a
    * UI with a display list) needs the copy the deleted constructor refuses to make by accident. So it is one explicit
    * method, and the caller pays for it visibly. Measured on the demo scene, cloning a 41849-command list costs
-   * 3.6-4.3 ms against the ~130 ms of recording it replaces (`路径边缘抗锯齿设计与现状.md` 4.1.40).
+   * 3.6-4.3 ms against the ~130 ms of recording it replaces.
    *
    * `Surface::submitRecording` is the other answer to the same need and it is cheaper still: it *borrows* a list for one
    * submission instead of copying it, so a caller that can keep its list alive until `submit` returns should prefer it

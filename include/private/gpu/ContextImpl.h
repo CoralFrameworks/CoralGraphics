@@ -349,7 +349,7 @@ public:
      * The image and glyph route's **batches**, which is what its draws would become if the route could share one texture.
      *
      * An image batch draws once per command today, so this is smaller than @c imageDrawCalls by exactly the amount an
-     * image atlas would save: 559 draws against 500-odd batches on the demo scene (4.1.26).
+     * image atlas would save: 559 draws against 500-odd batches on the demo scene.
      */
     uint32_t imageBatchCount = 0;
     /**
@@ -419,7 +419,7 @@ public:
      * plus a window of hash sets -- which is why it is a measurement and not a cache. It exists to answer the one
      * question the frame-level cache cannot (`coverageFieldsReused` is all-or-nothing over the *whole* frame): in an
      * animation, where one thing moves and the rest of the UI does not, how much of the field work would a table keyed on
-     * each field's own content have saved? See 4.1.43, which is the round that asked it and the answer it got.
+     * each field's own content have saved? This probe measures the answer.
      */
     uint32_t fieldReuseWindowHits = 0;
     /** How many fields that frame asked for, so the hits can be read as a fraction. */

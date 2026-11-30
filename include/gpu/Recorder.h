@@ -130,7 +130,7 @@ public:
    * ## The other retained route, which keeps the geometry
    *
    * `Surface::submitRecording` lends the *recording itself* to the surface on every frame, so the device re-renders it at
-   * full quality each time (12.3-14.3 ms a frame for the demo scene's whole display list, 4.1.41). Choose this method
+   * full quality each time (12.3-14.3 ms a frame for the demo scene's whole display list). Choose this method
    * when the picture is one element *inside* a frame that is being recorded anyway; choose that one when the recording
    * is the frame's content.
    *

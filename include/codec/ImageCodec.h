@@ -16,7 +16,7 @@
 
 // Transitional forwarding header. The image codec belongs to Graphics, not to the media `codec`
 // module; the real header is <graphics/ImageCodec.h>. Keep this for one release so existing
-// consumers still compile, then delete it (see docs/frameworks/02-迁移实施方案.md B-4).
+// consumers still compile, then delete it.
 #ifndef CORAL_CODEC_IMAGE_CODEC_FORWARD_H
 #define CORAL_CODEC_IMAGE_CODEC_FORWARD_H
 

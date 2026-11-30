@@ -1675,8 +1675,8 @@ Result GLCommandBuffer::replay() {
           // indices from whatever the new vertex array happens to hold, which is nothing, and on this driver that is not
           // a GL error but an access violation inside `glDrawElements`.
           //
-          // It went unnoticed because nothing in the tree issued an indexed draw until the canvas quad route did
-          // (see `路径边缘抗锯齿设计与现状.md` 4.1.37): the RHI's indexed path was implemented, validated and never called.
+          // It went unnoticed because nothing in the tree issued an indexed draw until the canvas quad route did:
+          // the RHI's indexed path was implemented, validated and never called.
           // The cache is reset rather than trusted, because the two bindings it could confuse -- this VAO's and the
           // previous one's -- are exactly what the binding cache cannot see.
           state.elementBuffer = 0;

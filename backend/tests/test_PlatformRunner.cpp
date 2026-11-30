@@ -639,15 +639,15 @@ TEST(PlatformRunner, FrameLifecycleIsSafeWithoutASwapchain) {
 }
 
 /**
- * Two **indexed** draws with different pipelines, read back from the target -- the case 4.1.37's defect needed.
+ * Two **indexed** draws with different pipelines, read back from the target -- the case the indexed-draw defect needed.
  *
  * ## What this covers that the graphics suite cannot
  *
  * `GL_ELEMENT_ARRAY_BUFFER` is *vertex array state*, and the GL backend's `acquireVertexArray` deliberately clears it
  * when it builds a vertex array ("the replay path re-binds it when it needs it"). The replay only re-bound it while
  * binding a *new* vertex array, so a `SetIndexBuffer` that ran while an older array was current was lost, and the draw
- * read its indices from an empty binding -- not a GL error, an access violation inside `glDrawElements`. That is
- * 4.1.37, where the canvas quad route became the first code in the tree to issue an indexed draw at all.
+ * read its indices from an empty binding -- not a GL error, an access violation inside `glDrawElements`. The canvas
+ * quad route was the first code in the tree to issue an indexed draw, which is what exposed it.
  *
  * The graphics suite caught it, but as **38 failures and a crash** in a suite of a thousand, which says nothing about
  * where to look. This is the same defect at the level it lives at, in one test, and it is built so the two failures are
@@ -719,7 +719,7 @@ TEST(PlatformRunner, IndexedDrawsKeepTheirIndicesWhenTheVertexArrayChanges) {
     // ---------------------------------------------------------------- two quads as 4 vertices + 6 indices each
     //
     // A quad as four corners and six indices is the shape the canvas's batch route uses (`kQuadCornerCount` /
-    // `kQuadIndexCount`, 4.1.37), so an index count that is wrong here is wrong there too.
+    // `kQuadIndexCount`), so an index count that is wrong here is wrong there too.
     //
     // The two quads sit in the left and right thirds of the clip volume, with a gap between them: the gap is what says
     // the clear survived, and it is where a draw that covered the target anyway would be visible.

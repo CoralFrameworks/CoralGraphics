@@ -194,7 +194,7 @@ Scalar drawText(Canvas& canvas, const std::shared_ptr<Font>& font, const std::st
  *
  * Every stage timer in the library covers `submit` -- the renderer's own work. A frame also has to be *recorded*, which is
  * what this file does: paths flattened, text shaped and rasterised into coverage bitmaps, SVG documents walked, Lottie
- * geometry built, commands appended. Measured in 4.1.38, that stage costs **100 ms a frame against `submit`'s 13.2 ms**
+ * geometry built, commands appended. Measured on the demo scene, that stage costs **100 ms a frame against `submit`'s 13.2 ms**
  * on this scene: the renderer is 11.6% of a frame, and the other 88% had never been attributed to anything.
  *
  * ## Why the sections are the panels

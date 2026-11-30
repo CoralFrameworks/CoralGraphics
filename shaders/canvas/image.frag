@@ -27,7 +27,7 @@
 // `vParams.w` says whether to sample at all, and `vRectSize` is the *geometry* size that `quad.vert`
 // needs for the position. Adding a fifth vertex attribute is the obvious fix and the wrong one: it
 // would be paid by every flat fill and every coverage field in the frame, which is 559 image commands
-// against 41000 field commands on the demo scene (路径边缘抗锯齿设计与现状.md 4.1.27).
+// against 41000 field commands on the demo scene.
 //
 // A separate fragment stage has the same vertex attributes as the quad -- `quad.vert` is literally its
 // vertex stage, and the pipeline's vertex input is the quad's -- and *none* of the quad's per-command

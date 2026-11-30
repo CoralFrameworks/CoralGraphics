@@ -85,7 +85,7 @@ inline constexpr uint32_t kNoSampledTexture = 0xFFFFFFFFu;
  * This list is kept to what is *still* missing. It used to name gradients, images and antialiased path edges, all three
  * of which are drawn now -- through `gradient.frag`, through `image.frag` over an image atlas page, and through
  * `coverage.frag` over a coverage field -- and a list that says otherwise is the kind of stale comment that sends the
- * next reader looking for a defect that is not there (`4.1.23` records one of those).
+ * next reader looking for a defect that is not there.
  *
  *  - **Anti-aliased edges on a path that cannot be a coverage field.** An ordinary path is recorded as a field and its
  *    edge is the rasteriser's own coverage, but a path whose paint carries a shader (a gradient, a colour filter) or
@@ -579,7 +579,7 @@ private:
      * Built by `packCoverageFields` at the same time as `atlases`, and read by the uniform writer, which needs the *texel
      * origin* the fragment stage subtracts from a device position.
      *
-     * The atlas rectangle itself is deliberately **not** here. It was, while the plan for the next step was to put it in
+     * The atlas rectangle itself is deliberately **not** here. It was, while the next step was to put it in
      * the vertex data so that a batch could share one draw -- but what the fragment stage needs for that is this same
      * *texel origin* (a device-space value), not the rectangle, because the expression it evaluates is
      * `(device - texelOrigin) / atlasExtent`. A field's place in the atlas is therefore private to the packing, and a
@@ -643,7 +643,7 @@ private:
      *
      * ## Why these two tables are references rather than the frame's own storage
      *
-     * They are the *output* of the resolve stage, and they are also exactly what the cross-frame field cache of 4.1.35
+     * They are the *output* of the resolve stage, and they are also exactly what the cross-frame field cache
      * holds: a frame whose fields are the previous frame's must therefore find them **already in place**, with no copy in
      * either direction. Measured on the demo, copying them was 1.5-1.8 ms of a reused frame's 2.9-3.4 ms field stage,
      * against 0.6-0.8 ms for the key that decides the reuse -- so the copies were the larger half of "knowing", and this
@@ -766,7 +766,7 @@ private:
    * The pattern is `0,1,2, 0,2,3` per quad, repeated: it is the *same* for every command in every frame, which is why it
    * is a buffer of its own rather than bytes in the frame's arena. A frame therefore pays nothing for it unless a batch
    * grew past the last capacity, and the arena holds four vertices per command instead of six (measured on the demo:
-   * 14.0 MB of vertex payload per frame becoming 9.4 MB, `4.1.37`).
+   * 14.0 MB of vertex payload per frame becoming 9.4 MB).
    *
    * It is filled through `uploadBuffer`, like the vertex buffer, so the pattern reaches the device by a mapped write
    * rather than by an upload command in a frame's command buffer.
@@ -842,7 +842,7 @@ private:
    * `drawGradientBatch` and `drawCoverageFieldBatch` do. What still differs per command is *which sub-rectangle* of
    * that texture it samples, and that travels per vertex (`image.frag` reads it from `vParams`), which is what makes
    * the batch expressible: while each glyph had a texture of its own, this route was 561 draws in 561 batches on the
-   * demo scene, and 43 runs of commands is what it would be if the image stopped mattering (`4.1.28`).
+   * demo scene, and 43 runs of commands is what it would be if the image stopped mattering.
    *
    * A command whose bitmap has no placement is counted as an omission rather than drawn: with the set coming from the
    * batch, drawing one would sample whichever texture the batch bound -- a wrong picture that looks deliberate.
@@ -924,7 +924,7 @@ private:
   /**
    * Fills `Frame::fields` for @p frame: every coverage field the list names, with its coverage.
    *
-   * **The first of the two stages step S5 splits the route into**, and the one that can be parallel: the fields are
+   * **The first of the two stages the coverage-field route is split into**, and the one that can be parallel: the fields are
    * independent of each other, so the whole table is cut into ranges and handed to `mJobs` (or run here, in order, when
    * there is no pool). The second stage is the replay's `drawCoverageFieldCommand`, which uploads and draws -- single
    * threaded because one GL context is.
@@ -964,7 +964,7 @@ private:
   /**
    * Fills `Frame::atlases`'s content hashes, which is what decides whether a frame uploads them at all.
    *
-   * Since 4.1.48 it reads no atlas bytes for a field the fill derived: what the device samples is a pure function of the
+   * It reads no atlas bytes for a field the fill derived: what the device samples is a pure function of the
    * field's content key and its placement, so the hash is an XOR of exactly those. A caller's own texels are the exception
    * (`hasCoverage`), and those boxes -- a handful -- are hashed for real by `hashFieldBox`.
    */
@@ -975,7 +975,7 @@ private:
    *         texels) mixed with the placement it was given. Zero for a field that draws nothing.
    *
    * The value is stable across frames for a field that was kept -- same content, same placement -- which is what lets the
-   * running sums below be maintained instead of recomputed (4.1.49).
+   * running sums below be maintained instead of recomputed.
    */
   [[nodiscard]] uint64_t fieldContribution(const Frame& frame, uint32_t field) const;
 
@@ -1062,14 +1062,14 @@ private:
    * the frame. A glyph's bitmap is the same every time it is drawn, so the image route's cache is keyed on **content**
    * and lives for the session -- and that is exactly why it could not batch: `sameCommandState` compared
    * `state.image`, so two adjacent glyphs -- which necessarily name different images -- could never share a draw, and
-   * the route ran at one draw per glyph (measured: 559 commands in 559 batches, `4.1.26`).
+   * the route ran at one draw per glyph (measured: 559 commands in 559 batches).
    *
    * A page replaces "the texture of one bitmap" with "a rectangle in a texture many bitmaps share", which is the same
    * move the field atlas made, with two differences that come from the lifetime:
    *
    *   1. the page is **persistent and content-addressed**, so a bitmap is placed and uploaded **once in a session**
    *      rather than once per frame -- measured on the demo, the image table is 18.8 MB of RGBA, so re-packing it every
-   *      frame (the field atlas's shape) would cost tens of milliseconds a frame to save 7 ms of draws (`4.1.31`);
+   *      frame (the field atlas's shape) would cost tens of milliseconds a frame to save 7 ms of draws;
    *   2. nothing is ever freed, for the reason `ImageShelfAllocator` states, so the page set only grows: a full page
    *      stays as it is and a new one is started, and past `kImageAtlasPageBudget` a bitmap falls back to a texture of
    *      its own.
@@ -1619,10 +1619,11 @@ private:
    *
    * ## Why a cache is worth having now, when it was measured as not worth having before
    *
-   * 4.1.10 asked this question and answered it from a measurement: *"生成的场没有跨帧缓存…生成只占一帧的 2%，不值得的正是
-   * 这一项"*. That measurement was made on a 1300 ms frame whose cost was 48252 draw calls, and the premise -- that
+   * An earlier round asked this question and answered it from a measurement: *"the generated fields have no cross-frame
+   * cache ... generating them is only 2% of a frame, so it is not worth it"*. That measurement was made on a 1300 ms
+   * frame whose cost was 48252 draw calls, and the premise -- that
    * generating fields is a rounding error -- has since been removed by two rounds that made the frame 46x shorter: the
-   * stage accounting of 4.1.35 puts the field stage at **50% of a steady frame with the job pool** (14 of 28 ms) and 77%
+   * stage accounting puts the field stage at **50% of a steady frame with the job pool** (14 of 28 ms) and 77%
    * without it (50 of 64 ms), because the draws it was hiding behind went away.
    *
    * ## What makes it safe: the key covers everything the bytes depend on, and errs toward missing
@@ -1639,7 +1640,7 @@ private:
    *
    * They are `mFieldAtlasBytes`, the table `Frame::atlases` refers to: one owner, in place across frames, so a hit costs
    * neither a rasterise nor a copy in either direction. An earlier version of this cache held its own copy and handed it
-   * to the frame on a hit -- correct, and 1.5-1.8 ms of a 2.9-3.4 ms stage for the privilege (4.1.35 measured it). What
+   * to the frame on a hit -- correct, and 1.5-1.8 ms of a 2.9-3.4 ms stage for the privilege (measured on the demo). What
    * remains here is only what a hit has to *know*: the key, whether it is valid, and the two numbers that let a reused
    * frame report the same field count and texel area as the frame that generated them.
    */
@@ -1657,10 +1658,10 @@ private:
    * What one coverage field is, for the cross-frame cache: the lattice, which decides **where** its bytes live, and a
    * content key, which decides **what** they are.
    *
-   * ## Why this replaced a single key over the whole frame (4.1.45)
+   * ## Why this replaced a single key over the whole frame
    *
    * The frame key folded every point in the list, so one field's geometry changing answered "different" for all 41084
-   * fields and the stage re-rasterised every one of them. 4.1.43 measured what that costs in an animation where one panel
+   * fields and the stage re-rasterised every one of them. A measurement showed what that costs in an animation where one panel
    * moves: **99.98%** of the fields are byte-identical to the previous frame's, and the frame-level cache served **0%** of
    * them -- 16.1 ms of a 32.7 ms frame. Per field, the question has two parts, and they are the two this struct carries:
    *
@@ -1711,11 +1712,11 @@ private:
    * -- and because the frame key folds every point in the list, a frame in which one shape moved answers *no* for all
    * of its fields.
    *
-   * ## What the measurement changed about that argument (4.1.43, 4.1.45)
+   * ## What the measurement changed about that argument
    *
    * This note used to say that a table keyed on content would grow with every distinct shape an animation produces,
    * which is the unbounded-cache problem the image route solved with a page budget. That argument is about a *table of
-   * shapes*, and 4.1.43 measured that the shape worth having is not that:
+   * shapes*, and the measurement showed that the shape worth having is not that:
    *
    *   * an animated frame of the demo is **99.98%** content-identical fields to the frame before it (`--animate`, one
    *     panel moving) and **99.57%** in the worst case measured (`--jitter`), while this cache served **0%**;
@@ -1726,7 +1727,7 @@ private:
    *
    * So what this entry holds is the previous frame's **identities** rather than one key, and a frame whose fields all
    * still fit the slots they had is *partially refilled*: the atlas keeps every byte it had, and only the fields whose
-   * content key changed -- 8 of 41084 on the demo's animation -- are rasterised again. 4.1.45 measured the precondition
+   * content key changed -- 8 of 41084 on the demo's animation -- are rasterised again. A further measurement established the precondition
    * that makes that possible: with each slot rounded up to a granularity of four texels, **every** changed field in both
    * animated runs still fitted the box it had (4 of 4 under `--animate`, 141 of 141 under `--jitter`).
    */
@@ -1756,11 +1757,11 @@ private:
    * -- and because the frame key folds every point in the list, a frame in which one shape moved answers *no* for all
    * of its fields.
    *
-   * ## What the measurement changed about that argument (4.1.43)
+   * ## What the measurement changed about that argument
    *
    * This note used to say that a table keyed on content would grow with every distinct shape an animation produces,
    * which is the unbounded-cache problem the image route solved with a page budget. That argument is about a *table of
-   * shapes*, and 4.1.43 measured that the shape worth having is not that:
+   * shapes*, and the measurement showed that the shape worth having is not that:
    *
    *   * an animated frame of the demo is **99.98%** content-identical fields to the frame before it (`--animate`, one
    *     panel moving) and **99.57%** in the worst case measured (`--jitter`), while this cache serves **0%**;
@@ -1801,7 +1802,7 @@ private:
    *
    * Members rather than locals for the reason the two tables above them are: they are reused every frame, and a vector
    * allocated and freed 41084 entries at a time is work the stage would otherwise pay for twice. The refill set is the
-   * whole frame on a full path and the handful of changed fields on a partial one -- see 4.1.45.
+   * whole frame on a full path and the handful of changed fields on a partial one.
    */
   std::vector<FieldLattice> mFieldIdentities;
   std::vector<uint32_t> mFieldRefill;
@@ -1811,7 +1812,7 @@ private:
    *
    * What `hashFieldAtlases` used to recompute for every field every frame -- 0.35-0.51 ms of a 1.5 ms field stage -- is a
    * number that only changes when a field's content or placement does, so it is kept. A partial refill XORs the old value out
-   * and the new one in for the fields it wrote; a rebuild rebuilds both arrays, because it re-places everything (4.1.49).
+   * and the new one in for the fields it wrote; a rebuild rebuilds both arrays, because it re-places everything.
    */
   std::vector<uint64_t> mFieldAtlasSums;
   std::vector<uint64_t> mFieldContributions;
@@ -1824,8 +1825,8 @@ private:
    * `mFieldCache` is one entry over the *whole* frame, and the frame key folds every point in the list -- so a frame in
    * which **anything** moved cannot hit, including the fields of everything that did not move. The case that would pay
    * for a bounded table keyed on each field's own content is therefore "an animation of one thing inside a mostly static
-   * UI", and whether it pays is a ratio nobody had measured (`路径边缘抗锯齿设计与现状.md` 4.1.35, 4.1.37, 4.1.38 and
-   * 4.1.42 each deferred it). This measures the ratio and nothing else: it fills no atlas, caches no texels, and is off
+   * UI", and whether it pays is a ratio nobody had measured. This measures the ratio and nothing else: it fills no
+   * atlas, caches no texels, and is off
    * unless `CORAL_TRACE_FIELD_REUSE=<depth>` asks for it, because hashing every field's geometry every frame is work a
    * cache would not do.
    *
@@ -1846,7 +1847,7 @@ private:
     uint32_t requests = 0;
 
     /**
-     * ## The second question, which decides whether the reuse is reachable at all (4.1.45)
+     * ## The second question, which decides whether the reuse is reachable at all
      *
      * A field's bytes can only be kept if its **slot** still holds them, and `placeCoverageFields` repacks the whole
      * atlas from scratch, so any field whose lattice moved re-places every field after it in shelf order. The probe's

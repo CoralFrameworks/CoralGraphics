@@ -35,8 +35,7 @@ inline constexpr uint32_t kMaxSampleCount = 8;
  * work; when the bit is absent the upper layer must take a fallback path or disable the effect.
  *
  * The set is intentionally small and semantic rather than a mirror of Vulkan's feature structs: the
- * RHI only needs to answer questions the renderer actually asks. Feature parity between backends is
- * documented in docs/backend/BackendMatrix.md.
+ * RHI only needs to answer questions the renderer actually asks.
  */
 enum class Feature : uint32_t {
   None = 0,

@@ -44,8 +44,7 @@
  *    transfer, clear), so the only layout transitions left are the ones the presentation engine forces:
  *    `GENERAL -> PRESENT_SRC_KHR` before a present and back after an acquire. The cost is that the
  *    driver cannot apply the optimisations a more specific layout allows; the correctness is worth it
- *    for a first implementation, and the note in `GPU后端支持Vulkan进度与问题记录.md` records it as a
- *    known performance item.
+ *    for a first implementation, and the layout cost is a known performance item.
  *
  * ## Synchronisation
  *

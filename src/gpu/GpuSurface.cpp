@@ -121,7 +121,7 @@ void mergeInto(DrawList& destination, DrawList&& source) {
   // below, or the second recording's bitmaps resolve to the first recording's -- a picture made of the wrong bitmaps,
   // with nothing reported anywhere.
   //
-  // It was missing until 4.1.41, and the reason it survived is the shape of the coverage: the one test that submits
+  // It was missing until a later round, and the reason it survived is the shape of the coverage: the one test that submits
   // several recordings draws **rectangles**, so no list after the first ever named an image. The image table is
   // concatenated in this same order (`Surface::submit` gathers `frameImages` list by list), which is what makes the
   // re-based index the right one.
@@ -653,7 +653,7 @@ bool Surface::submit() {
   // The retained path: a caller that keeps a display list hands the same list every frame. There is nothing to merge --
   // the surface's own recording is empty and no other recorder is involved -- so the list goes to the renderer as it
   // stands, with no copy at all. Measured on the demo scene, cloning that list instead costs 3.6-4.3 ms a frame against
-  // the ~130 ms of recording it replaces (`路径边缘抗锯齿设计与现状.md` 4.1.40/4.1.41); this path removes even that.
+  // the ~130 ms of recording it replaces; this path removes even that.
   if (!mImpl->borrowed.empty() && mImpl->recording->isEmpty() && mImpl->pending.empty() &&
       mImpl->borrowed.size() == 1) {
     // The reference is held in a local **across the submit**, and that is load-bearing with the owning overload: clearing the

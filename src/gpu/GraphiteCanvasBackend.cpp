@@ -877,7 +877,7 @@ public:
     //
     // This used to allocate a **device-sized** scratch -- 1000x1160, 4.6 MB, zeroed -- for every shaped clip,
     // on the argument that the allocation was cheaper than the shift. It is not, and it is not free either: the
-    // demo scene rasterises six shaped clips a frame (4.1.39), so that was 27 MB of allocation and zeroing per
+    // demo scene rasterises six shaped clips a frame, so that was 27 MB of allocation and zeroing per
     // frame for masks whose own rectangles are a few thousand texels. The values written are identical either
     // way -- the same coverage round trip through the same pixel accessor, one bitmap size apart.
     const int originX = static_cast<int>(std::floor(bounds.getLeft()));
@@ -1071,7 +1071,7 @@ public:
     // It is not needed by the field route and it is not here, because the field's texel *is* the device pixel it covers:
     // `coverage.frag` converts a fragment's device position to a texel index without any snap to a lattice, so a
     // fractional shape reaches the route with its subpixel offset intact inside the coverage values. That is the whole
-    // of S1-S3, and it is the reason the fractional case could be re-opened here rather than left gated.
+    // of the coverage work, and it is the reason the fractional case could be re-opened here rather than left gated.
     //
     // ## The size bound, and why it is 1024 rather than the 256 it was
     //
@@ -1083,7 +1083,7 @@ public:
     // draws a line through.
     //
     // Where the line goes was measured rather than argued, once the field atlas and the batching had made a field much
-    // cheaper than it was when 256 was chosen (4.1.12 and 4.1.13). On the demo scene -- 22 SVG corpus documents, Lottie,
+    // cheaper than it was when 256 was chosen. On the demo scene -- 22 SVG corpus documents, Lottie,
     // text and a panel, 41000 paths -- against the rasteriser's own output:
     //
     //   | bound | draws | stencil paths |  field texels | generation | 2nd, 3rd frame | pixels over the budget |
@@ -1115,8 +1115,8 @@ public:
   /**
    * Records @p contours as a **coverage field request**: the field's lattice, and the command that names it.
    *
-   * This is what `drawPath` records a small antialiased fill as. The coverage itself is *not* rasterised here -- step S5
-   * of the plan moved that to the renderer's resolve stage, which fills every request in the frame on the job pool. So
+   * This is what `drawPath` records a small antialiased fill as. The coverage itself is *not* rasterised here -- that
+   * moved to the renderer's resolve stage, which fills every request in the frame on the job pool. So
    * what this writes is a `DrawList::CoverageField` with no texels, and the contours the field is generated from travel
    * in the command's own contour range, which the recorder has already filled in.
    *
@@ -1126,7 +1126,7 @@ public:
    * up to 258x258 = 66k texels through the scanline rasteriser, per path, up to a few hundred paths per frame. Doing it
    * here meant the UI thread did it, one path at a time, inside `drawPath` -- where nothing can be parallelised because
    * the next path has not been recorded yet. Deferring it makes it one explicit stage over the whole frame
-   * (`GpuRenderer::resolveCoverageFields`), which is the shape the plan's S5 asks for: generation is CPU work over a
+   * (`GpuRenderer::resolveCoverageFields`), which is the shape the split asks for: generation is CPU work over a
    * known list, and upload-and-render is the single-threaded stage that follows.
    *
    * ## Why the route is not cosmetic
@@ -1584,7 +1584,7 @@ public:
     // The rasterisation itself is `recordCoverageImage`, which is the same construction a path used before it moved to
     // the coverage *field*: flatten, bound with a one-pixel margin, fill through the rasterizer, draw as an image. It was
     // written out twice -- once here and once there -- and one of the two copies is how a fix reaches a glyph and not a
-    // path. Glyphs keep the bitmap rather than moving to the field for the reason the plan gives: a glyph is repeated
+    // path. Glyphs keep the bitmap rather than moving to the field for a reason: a glyph is repeated
     // within a run and across frames, so its bitmap is cached by content and uploaded once, while a path is different
     // every frame.
     const std::vector<raster::Contour> contours = raster::flattenPath(deviceOutline);

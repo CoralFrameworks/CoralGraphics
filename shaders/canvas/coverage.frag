@@ -20,13 +20,13 @@
 //
 // ## What this is, in one sentence
 //
-// Step S3 of the edge-coverage plan: the fragment stage's half of the unified coverage definition, which is "bilinearly
+// The fragment stage's half of the unified coverage definition, which is "bilinearly
 // sample the field the software rasterizer produced".
 //
 // ## Why coverage and not a signed distance
 //
-// The plan first called for a signed distance field on the assumption that the rasterizer already computed one. It does
-// not, and step S2 measured both against geometry neither defines -- the exact area of an axis-aligned rectangle at
+// The first design called for a signed distance field on the assumption that the rasterizer already computed one. It does
+// not, and both were measured against geometry neither defines -- the exact area of an axis-aligned rectangle at
 // fractional coordinates -- and found the rasterizer within **13** of 255 while a radial distance mapped to coverage was
 // within **39**:
 //
@@ -71,7 +71,7 @@
 // ## What it is not yet used by
 //
 // Nothing includes this program: the renderer still draws paths through the stencil and the coverage-image route. Wiring
-// it in is step S4, deliberately after the formula is verified on its own -- the ordering the plan sets out, and the
+// it in is deliberately left until after the formula is verified on its own -- the safe ordering, and the
 // reason the previous attempt at this (the coverage-image route) shipped a formula nobody had checked.
 
 precision highp float;

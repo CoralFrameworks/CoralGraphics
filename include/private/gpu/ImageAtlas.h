@@ -29,7 +29,7 @@ namespace graphics::gpu {
  * A glyph's bitmap is the same every time it is drawn, so the image route's textures are cached by **content**, and the
  * only thing that ever grows is the set of distinct bitmaps a session has seen. Packing those into a shared page is what
  * lets the route batch -- an image batch binds one texture, and a batch of glyphs with one texture each is one draw per
- * glyph, which is 559 draws in 559 batches on the demo scene (`路径边缘抗锯齿设计与现状.md` 4.1.26).
+ * glyph, which is 559 draws in 559 batches on the demo scene.
  *
  * Freeing is what this class deliberately does not do: the RHI has no contract for releasing a texture the GPU may still
  * be reading (`Device::destroyTexture` says nothing about resources in flight), so an eviction policy has nowhere safe to
@@ -123,7 +123,7 @@ private:
  *
  * The divisor is the **page's** extent, because the page is the texture the fragment stage samples, and there is no
  * half-texel offset: a normalized coordinate of `x / pageWidth` is the *boundary* between texels `x-1` and `x`, which is
- * where a rectangle's edge belongs. The half-texel error of 4.1.8 was a CPU reference sampling at a pixel's *centre*;
+ * where a rectangle's edge belongs. An earlier half-texel error came from a CPU reference sampling at a pixel's *centre*;
  * here the coordinate is an edge, and adding half a texel would shift the whole bitmap by one texel -- a shifted glyph is
  * a picture nobody would call an atlas bug.
  */

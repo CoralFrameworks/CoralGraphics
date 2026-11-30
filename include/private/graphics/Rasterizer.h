@@ -102,8 +102,8 @@ void fillContours(const std::vector<Contour>& contours, const int width, const i
  * the GPU coverage route it is the hot loop: the demo fills 41084 fields a frame, almost every one of them as a single
  * band, so that was **eighty thousand allocations a frame**, all of them inside the parallel region and therefore all of
  * them contending for the one global allocator. The route's fill stage measured 40 ms serially and 29 ms with a pool --
- * *flat* from two worker threads to eight, which is what a shared serial resource looks like and what sent 4.1.19 looking
- * here.
+ * *flat* from two worker threads to eight, which is what a shared serial resource looks like and what sent the
+ * investigation looking here.
  *
  * The reuse is also why the struct is public rather than hidden: the caller keeps one per worker (a task in
  * `GpuRenderer::resolveCoverageFields` declares it beside the contour buffer it already reuses), so the storage is

@@ -174,13 +174,13 @@ constexpr uint8_t kNoBlendMode = 0xFF;
  * layout change once `GlCommandBuffer`'s attribute wiring handles a second buffer correctly; the
  * comparison is left here rather than in a bug report nobody will read next to the code.
  *
- * ## Four vertices and six indices, rather than six vertices (4.1.37)
+ * ## Four vertices and six indices, rather than six vertices
  *
  * The two triangles' corners used to be spelled out, so the last two vertices of every quad were copies of
  * the first and third. They are drawn through `kQuadIndexCount` indices instead (`0,1,2, 0,2,3` per quad),
  * from **one static buffer** that is filled when it grows and never per frame: the same two triangles in
  * the same order, a third less per-frame payload, and no per-frame index traffic at all. On the demo that
- * is 14.0 MB of arena per frame becoming 9.4 MB, which is the item `4.1.36` left as the frame's largest.
+ * is 14.0 MB of arena per frame becoming 9.4 MB, which was left as the frame's largest.
  */
 struct QuadVertex {
   float corner[2];
@@ -1679,7 +1679,7 @@ uint64_t hashImage(const graphics::ImageInfo& info, const graphics::Pixmap& pixm
   // This loop runs once per distinct bitmap on every submit, and a 1024x1024 glyph page is a
   // million `getPixelARGB32` calls: each one decodes the texel's format, converts it to ARGB and
   // rounds, which costs about ten nanoseconds and therefore about ten milliseconds a frame. That
-  // was 47 ms on a 2048x2048 page -- the whole "present" floor measured in docs/GUI鎬ц兘鍩虹嚎.md.
+  // was 47 ms on a 2048x2048 page -- the whole "present" floor.
   //
   // The accessor's conversion is not needed for what this hash is for: it only has to distinguish
   // one bitmap from another, and raw bytes do that exactly. Folding eight bytes per FNV step keeps
@@ -2411,7 +2411,7 @@ backend::Result writeAtlas(backend::CommandBuffer* commandBuffer, const backend:
  * it **reuses** @p out: the contours' point buffers are cleared rather than freed, so a task that fills many fields' bands
  * in sequence allocates once and then walks the same memory. That matters because the polygons here are small -- the demo
  * averages 95 texels a field, so the geometry is a few dozen points -- and at that size the per-call `malloc` used to be a
- * visible fraction of the field's cost. See 璺緞杈圭紭鎶楅敮榻胯璁′笌鐜扮姸.md 4.1.18.
+ * visible fraction of the field's cost.
  */
 void contoursOf(const DrawList& list, const uint32_t firstContour, const uint32_t contourCount, const int originX,
         const int originY, std::vector<raster::Contour>& out) {
@@ -2559,7 +2559,7 @@ uint64_t fieldContentKey(const DrawList& list, const DrawList::CoverageField& fi
     const DrawList::Contour& contour = list.contours[index];
     const uint32_t pointEnd = contour.firstPoint + contour.pointCount;
     for (uint32_t point = contour.firstPoint; point < pointEnd && point < list.points.size(); ++point) {
-      // ## One mix per point rather than two (4.1.51)
+      // ## One mix per point rather than two
       //
       // A point is two 32-bit scalars and they are adjacent, so folding them as one 64-bit word halves the dependent
       // multiplies this loop spends -- and this loop *is* the key: measured, 202229 points cost 0.65 ms at two mixes each,
@@ -2724,12 +2724,12 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
   /**
    * ## Zero: is this frame's field work the same as the last one's?
    *
-   * Measured before it was built (4.1.35): the field stage is 14 ms of a 28 ms steady frame with the job pool and 50 ms
+   * Measured before it was built: the field stage is 14 ms of a 28 ms steady frame with the job pool and 50 ms
    * of 64 ms without it, and the demo -- which is what a UI is, the same scene sixty times a second -- asks for exactly
-   * the same fields every frame. 4.1.10 measured this cache and rejected it, correctly, when a frame was 1300 ms and its
+   * the same fields every frame. An earlier measurement rejected this cache, correctly, when a frame was 1300 ms and its
    * draw calls were the cost; that premise is what the rounds since removed.
    *
-   * What the answer *is* changed in 4.1.45: the comparison is per field rather than over one key for the whole frame, so a
+   * What the answer *is* changed with the per-field key: the comparison is per field rather than over one key for the whole frame, so a
    * frame with eight changed fields out of 41084 refills eight of them and keeps the rest of the atlas, instead of
    * answering "different" for all of them and re-rasterising 16.1 ms of work. The three answers are:
    *
@@ -2746,7 +2746,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
 
   // ## The identities, and the three answers they can give
   //
-  // This replaces the single key over the whole frame (4.1.35-4.1.44) with one per field; `FieldLattice` says why. Building
+  // This replaces the single key over the whole frame with one per field; `FieldLattice` says why. Building
   // them is a pass over every field's own points, which is what the frame key did too -- the same bytes, the same order of
   // magnitude -- so the finer question costs what the coarser one did.
   mFieldIdentities.clear();
@@ -2754,11 +2754,11 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
   const bool havePrevious = mFieldCache.valid && mFieldCache.lattices.size() == count;
   bool everyFieldSame = havePrevious;
   // "The layout is still valid" is **not** "the lattices are equal": a field whose box grew by a texel still fits the slot
-  // it had, and the slot is what decides whether its bytes are still where they belong. That is the whole of 4.1.45's
-  // measurement, and the reason the placement rounds its slots up.
+  // it had, and the slot is what decides whether its bytes are still where they belong. That is what the per-field
+  // measurement is about, and the reason the placement rounds its slots up.
   bool everyFieldFits = havePrevious;
   // How many points this pass hashes, for the trace: the key's cost is per *field* for the bookkeeping and per *point* for
-  // the hashing, so the two have to be separable to know which half to attack (4.1.51).
+  // the hashing, so the two have to be separable to know which half to attack.
   uint64_t keyedPoints = 0;
   const bool traceKeys = std::getenv("CORAL_TRACE_FIELDS") != nullptr;
   for (uint32_t index = 0; index < count; ++index) {
@@ -2825,7 +2825,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
   /**
    * ## The partial refill: the atlas keeps every byte it had, and only what changed is rasterised again
    *
-   * This is the frame an animation produces -- one panel moving inside an otherwise static scene -- and 4.1.43 measured
+   * This is the frame an animation produces -- one panel moving inside an otherwise static scene -- and a measurement showed
    * what it is worth: 99.98% of the fields are content-identical to the frame before, so rebuilding the whole atlas is
    * re-doing 16.1 ms of a 32.7 ms frame in order to change eight fields.
    *
@@ -2867,7 +2867,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
    * A field used to be rasterised into a buffer of its own and then copied into the atlas, which meant two pieces of work
    * over every texel, tens of thousands of small allocations a frame, and -- measured, not guessed -- a write pattern no
    * number of threads could spread: filling those small buffers cost 40 ms serially and 29 ms with a pool, *flat* from two
-   * workers to eight, while the packing a few lines later scaled normally (see 璺緞杈圭紭鎶楅敮榻胯璁′笌鐜扮姸.md 4.1.18).
+   * workers to eight, while the packing a few lines later scaled normally.
    *
    * So the order is inverted. Placing a field needs only its **lattice**, never its contents, so the atlases are built
    * first -- and then the scanline fill writes each band's rows straight into the atlas at the field's own rectangle. One
@@ -2885,7 +2885,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
    */
   if (!everyFieldFits) {
     /**
-     * ## Every field is rasterised again -- and moving the unchanged ones instead was measured and **refuted** (4.1.46)
+     * ## Every field is rasterised again -- and moving the unchanged ones instead was measured and **refuted**
      *
      * A rebuild invalidates every address but not every *field*: a field whose content key is unchanged still has the right
      * bytes, only somewhere else. So the obvious move is to copy those rectangles into their new slots instead of drawing
@@ -2955,14 +2955,14 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
      *
      * Carried so that the bands can be handed out **largest first**: the split is static and contiguous over this array,
      * so an array in field order gives one piece whatever the big fields' neighbourhood happens to be -- and the field
-     * route's size bound went to 1024 in 4.1.14, which is what made that possible. Ordered by cost, the pieces are as
-     * even as the work allows, and the measurement that showed this is in 4.1.22.
+     * route's size bound went to 1024, which is what made that possible. Ordered by cost, the pieces are as
+     * even as the work allows, and the measurement that showed this was made on the demo scene.
      */
     uint64_t cost = 0;
   };
   std::vector<Band> bands;
   // One band range per field **in the refill set** rather than per field of the frame: on a partial refill that set is the
-  // handful of fields whose content changed, and everything else keeps the bytes the atlas already had (4.1.45). On a full
+  // handful of fields whose content changed, and everything else keeps the bytes the atlas already had. On a full
   // path the set is every field, so this is the loop it always was.
   bands.reserve(refill.size());
   uint32_t generated = 0;
@@ -2997,8 +2997,8 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
   // `parallelFor` cuts this array into one contiguous piece per worker, so the order of the array is the load balance: in
   // field order the pieces carry whatever the scene's drawing order puts next to each other, and a frame whose large
   // shapes are drawn together hands most of its texels to one worker. That is what the demo became when the field route's
-  // size bound rose to 1024 (4.1.14): the fill stage ran 1.5x faster on twelve workers while the same pool spreads
-  // trivial work 3.7-5.6x (4.1.22), and the load balance was 10.9x the even share.
+  // size bound rose to 1024: the fill stage ran 1.5x faster on twelve workers while the same pool spreads
+  // trivial work 3.7-5.6x, and the load balance was 10.9x the even share.
   //
   // The permutation itself lives in `JobSystem::balanceByCost` rather than here. It is the same reasoning at every call
   // site, and four rounds spent looking *inside* a band while the fault was in how bands were handed out -- which is the
@@ -3009,7 +3009,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
 
   // ## The split that decides the next move, on request
   //
-  // Three explanations for the fill's flat parallel curve have been measured and refuted (4.1.18, 4.1.19, 4.1.20), so the
+  // Three explanations for the fill's flat parallel curve have been measured and refuted, so the
   // next number has to come from *inside* the band rather than from another hypothesis. Each band does two things: it
   // extracts the field's contours out of the list (`contoursOf`) and it rasterises them into the atlas. Timing them apart,
   // as **total CPU across all threads** rather than as wall time, answers the question the parallel curve poses: a phase
@@ -3023,7 +3023,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
   std::atomic<uint64_t> rasterNanos { 0 };
 
   /**
-   * ## Who the refill set actually is, printed when it is small (4.1.50)
+   * ## Who the refill set actually is, printed when it is small
    *
    * A partial refill is the animated case, and the number that matters for it is *what* is being rasterised rather than how
    * many fields there are: the demo's animation refills 8 fields for 23k texels (the four Lottie cells, 0.5 ms), while its
@@ -3249,7 +3249,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
     borderTask(0, static_cast<uint32_t>(refill.size()));
   }
 
-  // ## The per-atlas sums, and then the hashes they feed (4.1.48, 4.1.49)
+  // ## The per-atlas sums, and then the hashes they feed
   //
   // Before the hashes, because `hashFieldAtlases` now only mixes each atlas's running XOR in: the per-field work is the sums'
   // business, and a partial refill only has to touch the fields it wrote.
@@ -3261,7 +3261,7 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
   // Nothing is copied: the bytes this stage just wrote are already where the next frame will read them from, because
   // `Frame::atlases` and `Frame::placed` are references into `mFieldAtlasBytes`/`mFieldPlaced` -- see `Frame`'s
   // constructor. So remembering a frame is one assignment of the identity array, which is what the next frame compares
-  // against -- per field, so that a frame with eight changed fields refills eight of them rather than all 41084 (4.1.45).
+  // against -- per field, so that a frame with eight changed fields refills eight of them rather than all 41084.
   //
   // A frame carrying a caller's own texels is remembered too, and that is deliberate: those fields are refilled every
   // frame by the refill set's `hasCoverage` test, so nothing about them is ever served from here, while the fields around
@@ -3377,7 +3377,7 @@ bool GpuRenderer::placeCoverageFields(Frame& frame) {
   uint32_t shelfHeight = 0;
   for (const uint32_t index: order) {
     const DrawList::CoverageField& field = frame.fields[index];
-    // ## The slot is the padded box rounded up, and the slack is what makes a partial refill possible (4.1.45)
+    // ## The slot is the padded box rounded up, and the slack is what makes a partial refill possible
     //
     // A field's box is its extent plus one texel of border on each side. Rounding that box up to a granularity of four
     // texels leaves the field a little room it is not using, and the reason is the frame *after* this one: a field whose
@@ -3448,7 +3448,7 @@ bool GpuRenderer::placeCoverageFields(Frame& frame) {
 /**
  * @return a hash of one field's box in the atlas, with the box's **identity** mixed in.
  *
- * ## What has to be covered, which is less than the whole atlas (4.1.47)
+ * ## What has to be covered, which is less than the whole atlas
  *
  * The hash exists to answer "would this frame's upload say anything the texture does not already hold", so what it must cover
  * is exactly the bytes the shader can **sample**: the field's interior and the one-texel ring of replicated edge texels
@@ -3490,7 +3490,7 @@ uint64_t GpuRenderer::hashFieldBox(const Frame& frame, const uint32_t field) {
 }
 
 void GpuRenderer::hashFieldAtlases(Frame& frame) {
-  // ## The atlas's hash is an XOR of what its fields *are*, not of what their bytes are (4.1.48)
+  // ## The atlas's hash is an XOR of what its fields *are*, not of what their bytes are
   //
   // The question this answers is narrow: "would uploading this atlas say anything the texture does not already hold" -- the
   // decision `drawCoverageFieldBatch` makes before it touches the device. What the device samples is, per field, the box the
@@ -3498,7 +3498,7 @@ void GpuRenderer::hashFieldAtlases(Frame& frame) {
   // around it, which is a copy of that interior's edge. So the sampled bytes are a **pure function of the field's content
   // key and its placement**, and hashing those two is the same answer as hashing the bytes -- with no bytes read at all.
   //
-  // It replaces an XOR of per-field *box* hashes (4.1.47), which had already taken the cost off a partial refill's critical
+  // It replaces an XOR of per-field *box* hashes, which had already taken the cost off a partial refill's critical
   // path but still read every field's box: 0.14 ms on a partial frame, and 3.7 ms on a rebuild (where 41084 small rows hash
   // far worse than one big buffer does). Both are gone, along with the per-field hash table.
   //
@@ -3519,7 +3519,7 @@ void GpuRenderer::hashFieldAtlases(Frame& frame) {
     hash ^= upload.height;
     hash *= 1099511628211ULL;
     // The running XOR of this atlas's fields, maintained by `updateFieldAtlasSums`: on a partial refill only the fields that
-    // changed were touched, which is the whole point of keeping it (4.1.49).
+    // changed were touched, which is the whole point of keeping it.
     if (atlas < mFieldAtlasSums.size()) hash ^= mFieldAtlasSums[atlas];
     upload.contentHash = hash;
   }
@@ -3559,7 +3559,7 @@ uint64_t GpuRenderer::fieldContribution(const Frame& frame, const uint32_t field
 void GpuRenderer::updateFieldAtlasSums(const Frame& frame, const std::vector<uint32_t>& refill,
         const bool placementKept, const uint32_t count) {
   /**
-   * ## The running XOR, and why a partial refill only touches what changed (4.1.49)
+   * ## The running XOR, and why a partial refill only touches what changed
    *
    * `hashFieldAtlases` used to walk every field every frame -- 41084 contributions, each a few multiplies, which is 0.35-0.51
    * ms on a frame whose whole field stage is 1.5 ms. Nothing about that walk is per-frame work: the contribution of a field
@@ -3784,7 +3784,7 @@ backend::Result GpuRenderer::drawCoverageFieldBatch(Frame& frame, const Batch& b
   // is the pooled entry's, and the flag says whether the entry's hash describes anything at all -- a freshly created atlas
   // holds only its zero fill.
   //
-  // ## A partial refill uploads its boxes instead of the whole atlas (4.1.53)
+  // ## A partial refill uploads its boxes instead of the whole atlas
   //
   // The bytes that changed on a partial refill are a handful of boxes -- eight fields, 23k texels, on the demo's animation
   // -- while the texture is the whole atlas, 3.8 MB. Measured, that upload costs **4.2 ms a frame** (`record` -2.6,
@@ -5141,7 +5141,7 @@ void GpuRenderer::precompile(const DrawList& list, std::vector<Precompiled>& out
   // ## The order the commands are precompiled in -- measured, and left alone
   //
   // This stage submits unequal work (`parallelFor` cuts a contiguous range, so the *order* is the load balance), and the
-  // field route's own stage turned out to be 10.9x unbalanced for exactly that reason (4.1.22). So the same measurement
+  // field route's own stage turned out to be 10.9x unbalanced for exactly that reason. So the same measurement
   // was made here before changing anything: the cost of a command's precompile is the points a path has to lay out.
   //
   // Measured on the demo scene, 41847 commands in 12 pieces: **1.02x in command order against 1.00x dealt**. This scene's
@@ -5182,7 +5182,7 @@ void GpuRenderer::precompile(const DrawList& list, std::vector<Precompiled>& out
 
     // ## The image route's batching, reported by the rule the batching itself uses
     //
-    // This line began as the measurement 4.1.28 asked for before the atlas was built: the route drew once per command and
+    // This line began as the measurement made before the atlas was built: the route drew once per command and
     // each of those commands was its own batch, because two images could share a draw only if they were the *same* image
     // (`sameCommandState` compared `state.image`). Clearing `image` on both sides -- which is what an atlas does -- left
     // **43 runs of 559 commands**, and that number is why the design was worth building.
@@ -5212,7 +5212,7 @@ void GpuRenderer::precompile(const DrawList& list, std::vector<Precompiled>& out
     // and hashed **every frame** (the field route's shape, which needs no persistence, no content index and no eviction)
     // is only affordable if the frame's images are small, because its cost is the atlas's *area* -- zero fill, copy and
     // hash -- and not the number of images in it. Measured at 18.8 MB, this is what ruled that shape out and fixed the
-    // design as persistent and content-addressed instead (`4.1.31`).
+    // design as persistent and content-addressed instead.
     uint64_t imageBytes = 0;
     uint64_t pixels = 0;
     for (const Bitmap& image: list.images) {
@@ -7036,9 +7036,9 @@ backend::Result GpuRenderer::submit(const DrawList& list, RenderTarget& target, 
 
   // ## Stage one: the coverage fields the recording asked for, generated here
   //
-  // Before `precompile` and separate from it, which is the decomposition step S5 asks for: generation is CPU work over a
-  // list whose entries are independent of each other, so it is the one place in the route that a pool can be used, and
-  // the stage that follows -- upload and draw -- is single-threaded because one GL context is.
+  // Before `precompile` and separate from it, which is the decomposition the coverage-field split asks for: generation
+  // is CPU work over a list whose entries are independent of each other, so it is the one place in the route that a
+  // pool can be used, and the stage that follows -- upload and draw -- is single-threaded because one GL context is.
   //
   // It runs before the arena is assembled and before any command is recorded, so a field that could not be generated is
   // a counted omission rather than a half-drawn frame.

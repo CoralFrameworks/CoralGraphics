@@ -64,7 +64,7 @@
  * It does not claim to equal the rasterizer's box area. For an axis-aligned edge at a fractional position the two agree
  * -- and the test asserts that, because it is the case that has to hold -- but for a 45-degree edge they differ, because
  * a radial distance is not a box integral. The test *prints* that difference rather than hiding it, and closing it is
- * the decision the plan in `路径边缘抗锯齿设计与现状.md` defers to step S1's measurement.
+ * the decision this measurement informs.
  */
 
 namespace graphics::raster {
@@ -158,7 +158,7 @@ constexpr Scalar kEdgeFeather = 1.0f;
 /**
  * A coverage field for @p contours: one 8-bit coverage per pixel, evaluated at pixel centres.
  *
- * **This is step S2 of the plan**: the CPU side of the unified definition, produced by exactly the function the GPU's
+ * **This is the CPU side of the unified definition**: produced by exactly the function the GPU's
  * fragment stage will use, so that the two can be compared before any of it is wired into a render path.
  *
  * @param originX the device x of output pixel (0, 0). The field covers `[originX, originX + width)`.
@@ -207,9 +207,9 @@ constexpr Scalar kEdgeFeather = 1.0f;
  * `(originX + i, originY + j)`, and a sample at a fractional device position interpolates between the four nearest texel
  * centres.
  *
- * ## Why coverage and not a signed distance -- the S2 finding
+ * ## Why coverage and not a signed distance -- the distance-field finding
  *
- * The plan originally called for a signed distance field, on the assumption that the software rasterizer already computed
+ * The design originally called for a signed distance field, on the assumption that the software rasterizer already computed
  * one. It does not, and measuring both against geometry neither defines
  * (`EdgeCoverage.TheRasterizerIsCloserToTheExactAreaThanTheDistanceFormula`) showed which is right:
  *
@@ -226,8 +226,8 @@ constexpr Scalar kEdgeFeather = 1.0f;
  * So the unified definition is the one the rasterizer already implements, stored as coverage. Sampling it bilinearly is
  * well defined and reproduces the rasterizer rather than introducing a third answer. The cost is stated where it belongs:
  * coverage does not scale the way a distance field does, so magnifying a cached field will soften. A distance field is
- * the upgrade *if* magnified reuse is ever needed, and it would have to be a two-distance-per-axis field, because S2 is
- * the evidence that one distance is not enough.
+ * the upgrade *if* magnified reuse is ever needed, and it would have to be a two-distance-per-axis field, because the
+ * distance-field measurement is the evidence that one distance is not enough.
  */
 struct CoverageField {
   /** Coverage of texel (i, j) is the coverage of device pixel (originX + i, originY + j). */
@@ -393,11 +393,11 @@ inline void fillCoverageRowsShifted(const std::vector<Contour>& contours, std::v
 /**
  * @return the coverage at device position (@p deviceX, @p deviceY), bilinearly interpolated between texel centres.
  *
- * **This is the definition the shader samples**, and it is the whole of S3. A position exactly on a texel's centre returns
- * that texel; a position between four centres blends them by area. That is what GL's `texture()` with `GL_LINEAR` does, so
- * the fragment stage needs no arithmetic beyond the coordinate conversion -- and the test beside this asserts the CPU
- * version and the shader's expression are the same function, which is the only way two implementations of bilinear
- * sampling stay equal.
+ * **This is the definition the shader samples**, and it is the whole of the shader agreement. A position exactly on a
+ * texel's centre returns that texel; a position between four centres blends them by area. That is what GL's `texture()`
+ * with `GL_LINEAR` does, so the fragment stage needs no arithmetic beyond the coordinate conversion -- and the test
+ * beside this asserts the CPU version and the shader's expression are the same function, which is the only way two
+ * implementations of bilinear sampling stay equal.
  *
  * ## Where a texel's centre is, and why that is not a detail
  *

@@ -34,8 +34,7 @@
  * if (!device->supports(backend::Feature::ComputeShader)) { ...use a fragment-shader fallback... }
  * ```
  *
- * The design contract is documented in docs/graphics.md; the per-backend feature matrix lives in
- * docs/backend/BackendMatrix.md.
+ * The design contract is documented in docs/graphics.md; each backend reports the feature set it implements.
  *
  * ## Why the namespace is `backend`
  *

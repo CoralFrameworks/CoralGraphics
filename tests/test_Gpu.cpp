@@ -1052,7 +1052,7 @@ TEST(GpuSurface, TheGpuAndTheRasterizerAgreeOnAScene) {
   // This was `EXPECT_GT(edgeOutliers, 0)`: the test *required* at least one pixel where the hardware reported a hard 0 or
   // 255 and the rasteriser reported an antialiased partial value, because that was the signature of the defect this test
   // was written around -- the hardware antialiased rectangles analytically and left every transformed path edge a step.
-  // Once paths moved onto the coverage field (S4.1.7) that signature went to zero, so requiring one would be requiring
+  // Once paths moved onto the coverage field that signature went to zero, so requiring one would be requiring
   // the defect back.
   //
   // What replaces it is the property itself, asserted on the side that was missing it: **the hardware path must produce
@@ -4509,10 +4509,10 @@ TEST(GpuSurface, TheJobSystemPrecompilesTheSameFrameAsOneThread) {
   // takes the serial branch whenever it is null, which is every call in this suite and in the demo, so the parallel
   // branch (`mJobs->parallelFor`) had never run.
   //
-  // That is the Objective's "多线程工作窃取任务系�? as it is actually *used*: the pool itself has its own tests, but the
-  // surface's use of it did not. This draws one scene twice -- once with a pool, once without -- and asserts the two
-  // pictures are identical, because a split that dropped or duplicated a command would show as a different frame and
-  // nothing else.
+  // That is the multithreaded work-stealing task system as it is actually *used*: the pool itself has its own tests,
+  // but the surface's use of it did not. This draws one scene twice -- once with a pool, once without -- and asserts
+  // the two pictures are identical, because a split that dropped or duplicated a command would show as a different
+  // frame and nothing else.
   constexpr int kWidth = 96;
   constexpr int kHeight = 96;
   // Enough commands that `parallelFor`'s grain of 64 actually splits the work: with fewer, both runs take the same path
@@ -4562,13 +4562,14 @@ TEST(GpuSurface, TheJobSystemPrecompilesTheSameFrameAsOneThread) {
 }
 
 /**
- * S5's acceptance: the coverage fields a frame generates are the same whether the job pool generated them or one thread
- * did, and the two stages of the route are reported so that "is the parallel one actually faster" has an answer.
+ * The coverage-field split's acceptance: the coverage fields a frame generates are the same whether the job pool
+ * generated them or one thread did, and the two stages of the route are reported so that "is the parallel one actually
+ * faster" has an answer.
  *
  * ## Why this is not the precompile test again
  *
  * `TheJobSystemPrecompilesTheSameFrameAsOneThread` covers the *precompile* stage, which is parallel for its own reasons.
- * This covers the stage S5 added: a path is recorded as a coverage-field **request** (`DrawList::CoverageField` with no
+ * This covers the stage the split added: a path is recorded as a coverage-field **request** (`DrawList::CoverageField` with no
  * texels), and the rasterising happens in `GpuRenderer::resolveCoverageFields` -- up to 258x258 texels per path, through
  * the scanline rasteriser, the most expensive thing one path does. That stage is where a pool can help and where a
  * wrongly shared accumulator would corrupt two fields at once, so the comparison is exact equality of the pictures.
@@ -4581,7 +4582,7 @@ TEST(GpuSurface, TheJobSystemPrecompilesTheSameFrameAsOneThread) {
  *
  * ## Why the timings are printed and not asserted, and why the build type decides the answer
  *
- * The assertion is on the **pixels**; the two timing numbers are the measurement the plan's S5 asks to have on the
+ * The assertion is on the **pixels**; the two timing numbers are the measurement the coverage-field split asks to have on the
  * record, and they are deliberately not compared. Measured on this frame, 220 fields:
  *
  *   | build | parallel | serial |
@@ -4998,7 +4999,7 @@ TEST(GpuSurface, AppendingARecordingRebasesALayersMaskImage) {
 /**
  *
  * `DrawList`'s copy constructor is deleted and `addDrawList` consumes the list, so before `Surface::submitRecording`
- * there was no way to submit one recording twice at all -- a caller had to clone it (3.6-4.3 ms on the demo scene, 4.1.40)
+ * there was no way to submit one recording twice at all -- a caller had to clone it (3.6-4.3 ms on the demo scene)
  * or re-record the scene (~130 ms). This pins the property that makes the borrow worth having: the frame is drawn, the
  * picture is the picture, and the list is **unchanged** afterwards, so the next frame can submit it again.
  */
@@ -5345,7 +5346,7 @@ TEST(GpuSurface, ASecondFrameReusesTheSurface) {
 }
 
 // ==================================================================================================
-// S4b: the coverage-field route actually draws, and its cache holds
+// The coverage-field route actually draws, and its cache holds
 // ==================================================================================================
 
 namespace {
@@ -5390,7 +5391,7 @@ graphics::gpu::DrawList::CoverageField makeTestCoverageField(const int originX, 
 /**
  * The coverage-field route draws, and its edges are feathered exactly as the shared definition says.
  *
- * This is S4b's acceptance, and it is the first test in this area that exercises the **whole** chain end to end on the
+ * This is the coverage-field route's acceptance, and it is the first test in this area that exercises the **whole** chain end to end on the
  * GPU: a field produced by the software rasterizer, uploaded as a texture, sampled bilinearly by `coverage.frag` through
  * a pipeline of its own, and read back.
  *
@@ -5487,7 +5488,7 @@ TEST(GpuSurface, ACoverageFieldIsDrawnAndItsEdgesAreFeathered) {
   // route a path edge was 0 or 255 with nothing in between.
   EXPECT_GT(partialEdgePixels, 100) << "the field has no partly covered pixels, so this test cannot see an edge";
   EXPECT_EQ(edgeDrawn, partialEdgePixels) << "some partly covered edge pixels were not drawn at all";
-  // Two coverage levels, which is the plan's own number for two implementations of one bilinear expression: the GPU's
+  // Two coverage levels, which is the tolerance for two implementations of one bilinear expression: the GPU's
   // sampler and this CPU reference should differ only by rounding.
   EXPECT_LE(worstEdge, 2)
           << "the drawn coverage differs from the shared definition by more than rounding, so the field, the texture "
@@ -5616,8 +5617,9 @@ TEST(GpuSurface, APathHeavyFrameUploadsOneAtlasAndDrawsItInOneCall) {
 /**
  * A frame that asks for exactly the fields of the frame before **reuses their atlas** instead of rasterising them again.
  *
- * The measurement this exists for is in `4.1.35`: with the draws no longer the frame's cost, the field stage turned out to
- * be 50% of a steady frame with the job pool and 77% without it -- so the item 4.1.10 measured and rejected ("生成只占一�? * �?2%") had its premise removed by the two rounds that made the frame 46x shorter. A UI is the same scene every frame,
+ * The measurement this exists for was made on the demo: with the draws no longer the frame's cost, the field stage turned out to
+ * be 50% of a steady frame with the job pool and 77% without it -- so the item measured and rejected earlier had its
+ * premise removed by the two rounds that made the frame 46x shorter. A UI is the same scene every frame,
  * which is exactly the case a one-entry cache covers.
  *
  * Three things are asserted, and each fails for a different mistake: the scene really took the field route (otherwise the
@@ -5768,7 +5770,7 @@ TEST(GpuSurface, AChangedShapeIsNotServedThePreviousFramesFieldAtlas) {
 /**
  * A frame in which **one** field changed refills one field and keeps the rest of the atlas -- the partial refill.
  *
- * This is the animation case: 4.1.43 measured 99.98% of an animated frame's fields content-identical to the frame before,
+ * This is the animation case: 99.98% of an animated frame's fields content-identical to the frame before,
  * while the frame-level cache served none of them because one key covered the whole frame. The condition that makes
  * keeping the others safe is about the **placement** -- every field's padded box must still fit the slot that field had --
  * so this test is built so that a *stale* atlas is visible rather than merely counted:
@@ -5823,7 +5825,7 @@ TEST(GpuSurface, AFrameWithOneChangedFieldRefillsOnlyThatField) {
   const graphics::Bitmap narrowAgain = drawFrame(12.0f);
   const uint32_t fieldsThird = surface->lastFrameCoverageFieldCount();
   const uint32_t reusedThird = surface->lastFrameCoverageFieldsReused();
-  // And back to the wide one. The atlas's hash is a running XOR of per-field contributions (4.1.49), so this frame's value
+  // And back to the wide one. The atlas's hash is a running XOR of per-field contributions, so this frame's value
   // is the *first* frame's again -- and the texture, which holds the narrow one, must therefore still be uploaded to. A
   // running sum that had drifted would be able to collide with what the texture holds and silently keep the narrow ink.
   const graphics::Bitmap wideAgain = drawFrame(20.0f);
@@ -5871,7 +5873,7 @@ TEST(GpuSurface, AFrameWithOneChangedFieldRefillsOnlyThatField) {
  *
  * Making that rebuild *move* the unchanged fields instead was built and measured slower, on the demo's `--jitter` run:
  * 13.81/10.87/10.20 ms with the move against 10.05/10.80/10.32 ms without it, because the fields a rebuild would move are
- * the cheap ones while a few large fields dominate the fill (4.1.46). So the assertion here is the behaviour that survived:
+ * the cheap ones while a few large fields dominate the fill. So the assertion here is the behaviour that survived:
  * a rebuild reports no reuse, and the picture is the same picture either way.
  */
 /**
@@ -5879,7 +5881,7 @@ TEST(GpuSurface, AFrameWithOneChangedFieldRefillsOnlyThatField) {
  *
  * `submitRecording(const DrawList&)` stores a pointer, so its caller owes the list's lifetime until `submit` returns -- a
  * rule no compiler checks, whose failure is not a crash at the misuse but a frame drawn from whatever the freed memory holds.
- * The `shared_ptr` overload removes the rule by holding a reference itself (4.1.55), and this is the test that says so: the
+ * The `shared_ptr` overload removes the rule by holding a reference itself, and this is the test that says so: the
  * caller's own reference is dropped *between* the two calls, so a frame that still draws correctly can only have kept the
  * list alive itself.
  *
@@ -6047,7 +6049,7 @@ TEST(GpuSurface, AFieldThatGrowsAfterAnEarlierFieldChangedIsStillRepacked) {
  * Re-writing a field with the **same** bytes must not re-upload the atlas -- the content hash is about content.
  *
  * The atlas's hash became an XOR of per-field box hashes so that a partial refill costs hashing what changed instead of
- * 3.8 MB (4.1.47). The direction that would be a defect is the one the neighbouring test covers: bytes that changed must
+ * 3.8 MB. The direction that would be a defect is the one the neighbouring test covers: bytes that changed must
  * change the hash, or the frame is served the previous texture. This is the other direction, and it is what a content hash
  * is *for*: a field can be written again without its bytes changing -- a caller's field is written every frame by design
  * (`hasCoverage` is not keyable), and the same caller bytes must land on the same hash.
@@ -6161,9 +6163,9 @@ TEST(GpuSurface, ACallerSuppliedFieldIsNeverReusedFromTheCache) {
  *
  * ## Why this measures the instrument rather than the caller
  *
- * Three rounds of explanations for the coverage route's fill stage not spreading out were measured and refuted (4.1.18
- * through 4.1.20), and the fourth round split that stage open: its rasterising half reports ~40 ms of CPU against a ~30 ms
- * wall on twelve workers, an average concurrency of 1.5, and the *process* runs at 1.07 (4.1.21). Every one of those
+ * Three rounds of explanations for the coverage route's fill stage not spreading out were measured and refuted, and the
+ * fourth round split that stage open: its rasterising half reports ~40 ms of CPU against a ~30 ms
+ * wall on twelve workers, an average concurrency of 1.5, and the *process* runs at 1.07. Every one of those
  * numbers is produced by the same pool, so the next thing to measure is the pool itself, with nothing else in the way:
  * N items of pure busy work, submitted through `parallelFor` at several grains, and the same items run as one range
  * through the same call. The ratio is the pool's own concurrency for this shape of work.
@@ -6179,7 +6181,7 @@ TEST(GpuSurface, ACallerSuppliedFieldIsNeverReusedFromTheCache) {
  * machine, and the number this produces is a ratio to be read rather than a gate.
  */
 /**
- * `balanceByCost` makes a following `parallelFor` even, and the test is the one that would have caught 4.1.22.
+ * `balanceByCost` makes a following `parallelFor` even, and the test is the one that would have caught it.
  *
  * The bug it covers was not in the pool and not in the rasteriser: it was that `parallelFor` cuts a *contiguous* range and
  * the coverage route submitted its bands in drawing order, so a frame with a few large shapes handed one piece most of the
@@ -6199,7 +6201,7 @@ TEST(GpuSurface, ACallerSuppliedFieldIsNeverReusedFromTheCache) {
 /**
  * The image atlas page's allocator, which is the part of that design with logic in it.
  *
- * The atlas exists to make the image route batch (4.1.26, 4.1.28: 559 draws in 559 batches, 43 runs if the image stops
+ * The atlas exists to make the image route batch (559 draws in 559 batches, 43 runs if the image stops
  * mattering), and the allocator is the piece that decides where each bitmap goes and whether it fits. It is pure
  * arithmetic over two integers, so it can be pinned here -- with no GPU -- against the two failures that would otherwise
  * only show up as a wrong picture:
@@ -6209,7 +6211,7 @@ TEST(GpuSurface, ACallerSuppliedFieldIsNeverReusedFromTheCache) {
  *   * **a lie about fitting**, which writes past the page and is a driver-level fault rather than a wrong pixel.
  *
  * The distribution is the one the demo actually has: a long tail of small glyph bitmaps (measured at 559 bitmaps,
- * 4.8M pixels, mean 93x93 -- `路径边缘抗锯齿设计与现状.md` 4.1.31) inside a page of a size worth having as a texture.
+ * 4.8M pixels, mean 93x93) inside a page of a size worth having as a texture.
  */
 /**
  * The sub-rectangle arithmetic between the allocator and the shader, which is where an atlas goes subtly wrong.
@@ -6373,9 +6375,9 @@ graphics::Bitmap patternedBitmap(const int width, const int height, const int se
  * The image route's batching, which is the whole reason an atlas page exists.
  *
  * The route drew once per command and each of those commands was also its own batch, because two images could share a
- * draw only if they were the same image -- measured at 559 commands in 559 batches (`4.1.26`). A page replaces "the
+ * draw only if they were the same image -- measured at 559 commands in 559 batches. A page replaces "the
  * texture of one bitmap" with "a rectangle in a texture many bitmaps share", and the measurement that justified the
- * whole design was that the same 559 commands would be **43 runs** if the image stopped mattering (`4.1.28`).
+ * whole design was that the same 559 commands would be **43 runs** if the image stopped mattering.
  *
  * So the assertion is a draw count rather than a pixel: eight distinct bitmaps drawn side by side must reach the driver
  * as **one** draw, and the same eight must be the eight pictures that were recorded. The pixel half matters as much as

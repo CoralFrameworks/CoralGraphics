@@ -29,7 +29,7 @@
  * (a semaphore used twice, or a submit that does not wait) that cannot arise.
  *
  * The cost is a frame of parallelism: the CPU never runs ahead of the GPU. A pipelined version is the
- * obvious next step and is recorded as future work in `GPU后端支持Vulkan进度与问题记录.md`; the RHI's
+ * obvious next step and is left as future work; the RHI's
  * `maxFramesInFlight` limit reports 1 so an upper layer does not assume otherwise.
  *
  * ## The one layout transition

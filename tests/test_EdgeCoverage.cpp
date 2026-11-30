@@ -17,7 +17,7 @@
 /**
  * @file test_EdgeCoverage.cpp
  *
- * Step **S1** of the plan in `路径边缘抗锯齿设计与现状.md`: measure how far the software rasterizer's box-area coverage
+ * The first step: measure how far the software rasterizer's box-area coverage
  * is from the shared signed-distance definition, *before* any GPU work is built on the assumption that they agree.
  *
  * ## Why this is the first step and not a formality
@@ -158,7 +158,7 @@ TEST(EdgeCoverage, AHorizontalEdgeStepsWhereTheDistanceRamps) {
     std::printf("  row %d: box %.3f, sdf %.3f\n", pixel, static_cast<double>(box), static_cast<double>(sdf));
     worst = std::max(worst, std::abs(box - sdf));
   }
-  // No assertion on the value: this test exists to *print* the disagreement, which is what S2 and S4 have to live with
+  // No assertion on the value: this test exists to *print* the disagreement, which is what any coverage route has to live with
   // or remove. A bound is asserted only so that a future change cannot make it arbitrarily bad unnoticed.
   EXPECT_LE(worst, 0.25f) << "the y-axis disagreement is larger than a quarter of a coverage level; re-read this test";
 }
@@ -190,7 +190,7 @@ TEST(EdgeCoverage, ADiagonalEdgeIsNotABoxIntegral) {
             static_cast<double>(std::abs(box - sdf)));
     worst = std::max(worst, std::abs(box - sdf));
   }
-  // Recorded rather than asserted away. This is the measurement step S1 exists to produce.
+  // Recorded rather than asserted away. This is the measurement the first step exists to produce.
   std::printf("  worst diagonal disagreement: %.3f of a coverage level\n", static_cast<double>(worst));
   EXPECT_LE(worst, 0.35f) << "the diagonal disagreement is larger than a third of a level";
 }
@@ -232,7 +232,7 @@ TEST(EdgeCoverage, TheFormulaIsHalfOnTheEdgeAndSaturatesHalfAPixelOut) {
   }
 }
 // ==================================================================================================
-// S2: the distance field, against the rasterizer's coverage, at bitmap scale
+// The distance field, against the rasterizer's coverage, at bitmap scale
 // ==================================================================================================
 
 namespace {
@@ -332,10 +332,10 @@ Contour circle(const Scalar centreX, const Scalar centreY, const Scalar radius, 
 } // namespace anonymous
 
 /**
- * The measurement S2 exists to produce: how far the shared distance definition is from the rasterizer, over whole shapes
+ * The measurement this test exists to produce: how far the shared distance definition is from the rasterizer, over whole shapes
  * rather than single pixels.
  *
- * The single-pixel numbers in S1 said the disagreement is on the y axis and about 0.098 of a level. That is one pixel of
+ * The single-pixel numbers said the disagreement is on the y axis and about 0.098 of a level. That is one pixel of
  * one edge; this is every pixel of four geometries, which is what a tolerance has to be argued from. The buckets are
  * printed rather than only the worst case, because "one pixel is off by 40" and "every edge pixel is off by 40" call for
  * different decisions.
@@ -358,7 +358,7 @@ TEST(EdgeCoverage, TheDistanceFieldMatchesTheRasterizerOverWholeShapes) {
 
   // ## What this test measures, and the one thing it asserts
   //
-  // The buckets below are the S2 measurement: how far the shared distance definition is from the
+  // The buckets below are the distance-field measurement: how far the shared distance definition is from the
   // rasterizer over whole shapes. Three of the four agree to within 10 of 255; the fractional rectangle
   // reaches 44, and where it does is the finding -- see the ground-truth test, which compares both
   // against geometry neither of them defines.
@@ -388,7 +388,7 @@ TEST(EdgeCoverage, TheDistanceFieldMatchesTheRasterizerOverWholeShapes) {
 }
 
 // ==================================================================================================
-// S2's finding: which of the two definitions is right, decided by geometry neither of them defines
+// The distance-field finding: which of the two definitions is right, decided by geometry neither of them defines
 // ==================================================================================================
 
 /**
@@ -398,9 +398,9 @@ TEST(EdgeCoverage, TheDistanceFieldMatchesTheRasterizerOverWholeShapes) {
  *
  * ## Why this test exists, and what it found
  *
- * S1 concluded the disagreement was the rasterizer's four-sample y axis. The sweep in the test above **refuted that**: at
- * 64 sub-samples the worst disagreement was still 40 of 255 against 44 at four, and a quantisation error has to vanish as
- * the quantisation refines.
+ * The single-pixel measurement concluded the disagreement was the rasterizer's four-sample y axis. The sweep in the
+ * test above **refuted that**: at 64 sub-samples the worst disagreement was still 40 of 255 against 44 at four, and a
+ * quantisation error has to vanish as the quantisation refines.
  *
  * So both definitions were compared against the exact area. Measured on a rectangle with all four edges fractional:
  *
@@ -410,7 +410,7 @@ TEST(EdgeCoverage, TheDistanceFieldMatchesTheRasterizerOverWholeShapes) {
  *   | the shared distance formula | **39** of 255 |
  *
  * **The rasterizer is closer to the truth, and the distance formula is the one that is wrong** for this geometry. That
- * inverts the plan's assumption: "unify on the SDF" as originally written would make the picture *worse*, which is
+ * inverts the assumption behind the unified definition: "unify on the SDF" as originally written would make the picture *worse*, which is
  * exactly what happened in rounds 67-77, where the coverage-image route improved one rotated square and degraded
  * `path.svg` from 1.8% to 4.5%.
  */
@@ -484,8 +484,7 @@ TEST(EdgeCoverage, TheRasterizerIsCloserToTheExactAreaThanTheDistanceFormula) {
   EXPECT_GT(boundaryPixels, 50u) << "no boundary pixels were compared, so this measures nothing";
   EXPECT_LE(worstBox, 16) << "the rasterizer is no longer close to the exact area, which would change the conclusion";
   EXPECT_GT(worstSdf, worstBox)
-          << "the distance formula is now at least as good as the rasterizer, so the unification can proceed as the "
-             "plan originally described after all";
+          << "the distance formula is now at least as good as the rasterizer, so the unification could proceed after all";
   EXPECT_LE(worstSdf, 48) << "the distance formula is further from the truth than this measurement recorded";
 }
 
@@ -535,7 +534,7 @@ TEST(EdgeCoverage, AVerticalEdgeThroughAWideShapeIsExactForBoth) {
 }
 
 // ==================================================================================================
-// S3: the shader's expression, evaluated on the CPU, against the CPU reference sampler
+// The shader's expression, evaluated on the CPU, against the CPU reference sampler
 // ==================================================================================================
 
 /**
@@ -543,7 +542,7 @@ TEST(EdgeCoverage, AVerticalEdgeThroughAWideShapeIsExactForBoth) {
  *
  * ## Why transcribe instead of calling the reference
  *
- * S3's acceptance is that the *shader* and the CPU agree. Calling `sampleCoverageField` on both sides would test nothing:
+ * The shader acceptance is that the *shader* and the CPU agree. Calling `sampleCoverageField` on both sides would test nothing:
  * it is one function. So this is a second implementation, deliberately, written from the shader's GLSL line by line --
  * `coordinate = (device - fieldOrigin) / fieldSize`, then a bilinear tap -- and the test asserts the two agree. If the
  * shader's arithmetic changes and this does not, the test fails, which is the only mechanism available for keeping a GPU
@@ -560,7 +559,7 @@ TEST(EdgeCoverage, AVerticalEdgeThroughAWideShapeIsExactForBoth) {
  * their average -- a two-texel box blur. The shape's interior is unaffected and its every edge is halved onto the
  * neighbouring row or column.
  *
- * The two agreed with each other the whole time, which is exactly why S3's acceptance could not catch it: it proves the
+ * The two agreed with each other the whole time, which is exactly why the shader acceptance could not catch it: it proves the
  * shader and this file are one function, not that the function samples the field where the field's values live.
  *
  * ## The texture's extent, which is not always the field's
@@ -622,9 +621,9 @@ Scalar shaderExpressionSample(const graphics::raster::CoverageField& field, cons
 }
 
 /**
- * S3's acceptance: the shader's expression and the CPU reference are the same function, over a grid of samples.
+ * The shader's acceptance test: the shader's expression and the CPU reference are the same function, over a grid of samples.
  *
- * The tolerance is 2/255, which is the plan's number and is tighter than one coverage level: two implementations of one
+ * The tolerance is 2/255, which is tighter than one coverage level: two implementations of one
  * bilinear expression should agree to rounding, and anything larger means they are not the same expression.
  */
 TEST(EdgeCoverage, TheShaderExpressionMatchesTheReference) {
@@ -667,7 +666,7 @@ TEST(EdgeCoverage, TheShaderExpressionMatchesTheReference) {
           static_cast<double>(worst), static_cast<double>(worstX), static_cast<double>(worstY), differingTexels);
 
   EXPECT_GT(compared, 1000) << "too few samples to be meaningful";
-  // The plan's tolerance, expressed in coverage units: 2 of 255.
+  // The tolerance, expressed in coverage units: 2 of 255.
   EXPECT_LE(worst, 2.0f / 255.0f)
           << "the shader's expression and the CPU reference are not the same function, so the field would render "
              "differently from the way it was verified";
@@ -751,7 +750,7 @@ TEST(EdgeCoverage, APaddedTextureSamplesLikeTheFieldAtPixelCentres) {
 }
 
 /**
- * The other half of S3: the field itself *is* the rasterizer's coverage, or the two definitions are still two.
+ * The other half of the shader agreement: the field itself *is* the rasterizer's coverage, or the two definitions are still two.
  *
  * This is cheap and it is the assertion that keeps the unification honest. `makeCoverageField` delegates to
  * `fillContours`, so this can only fail if that delegation breaks -- which is exactly the regression worth catching,
@@ -795,8 +794,8 @@ TEST(EdgeCoverage, TheFieldIsExactlyTheRasterizersCoverage) {
  * The property the GPU route actually depends on: **sampling the field at a device pixel's centre returns that pixel's
  * coverage.**
  *
- * This is the test the half-texel error walked through, and it is here because everything S3 asserted was true while the
- * picture was wrong. S3 compared the shader's expression with `sampleCoverageField`, which proves the two are one
+ * This is the test the half-texel error walked through, and it is here because everything the shader agreement asserted was true while the
+ * picture was wrong. The agreement compared the shader's expression with `sampleCoverageField`, which proves the two are one
  * function -- and they were, at both conventions. What it could not prove is that the function samples the field *where
  * the field's values live*. Both sides carried `+ 0.5 / fieldSize`, which puts texel `i`'s value on the pixel *corner* at
  * `originX + i` instead of its centre at `originX + i + 0.5`, so a fragment at a pixel centre read the average of the
