@@ -37,7 +37,7 @@
  * number against the sources at run time, for a build that has no shader compiler to compare with.
  */
 #ifndef CORAL_CANVAS_SHADERS_SOURCE_MANIFEST
-#define CORAL_CANVAS_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:8687:3324524355;gradient.frag:17131:3906668714;image.frag:7156:2149229792;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:5141:1060897216;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
+#define CORAL_CANVAS_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:8640:3289277116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:5141:1060897216;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
 #endif
 
 #include <cstddef>
