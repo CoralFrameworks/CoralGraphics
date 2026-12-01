@@ -6011,7 +6011,19 @@ backend::Result GpuRenderer::setScissor(Frame& frame, const Rect& clip) {
   }
   const RenderTarget& target = targetAt(frame, frame.targets[static_cast<size_t>(frame.openPass)]);
   Rect effective = clip;
-  if (frame.hasDamage) {
+  // ## The damage rectangle belongs to the caller's target, not to an offscreen layer
+  //
+  // `frame.damage` is expressed in the pixels of the target the caller handed in (layer 0). A pooled
+  // layer target is layer-sized and layer-local: its draws are relative to the layer's own image, so
+  // intersecting their clips with a window-space damage empties the scissor for every layer whose
+  // local box sits away from the damage's origin. A rounded or translucent layer near the top of a
+  // full-screen window (a 1558x16 strip, say) then renders nothing at all, and a partial frame shows
+  // the surface without it until a full repaint. Only the pass that writes the caller's target takes
+  // the damage; an offscreen layer is clipped by its parent's scissor when it is composited.
+  const bool rootPass = frame.openPass >= 0 &&
+    static_cast<size_t>(frame.openPass) < frame.targets.size() &&
+    frame.targets[static_cast<size_t>(frame.openPass)] == kRootTarget;
+  if (frame.hasDamage && rootPass) {
     const float left = std::max(clip.getLeft(), frame.damage.getLeft());
     const float top = std::max(clip.getTop(), frame.damage.getTop());
     const float right = std::min(clip.getRight(), frame.damage.getRight());
