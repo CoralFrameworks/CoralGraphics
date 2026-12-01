@@ -365,7 +365,6 @@ void Canvas::saveLayer(const Rect& bounds, const Paint& paint) {
   // clipped its own scaled contents at the right and bottom edges.
   const Rect deviceBounds = Rect::MakeLTRB(left, top, right, bottom);
   const bool opened = mImpl->backend->beginLayer(deviceBounds, paint);
-  mImpl->backend->setDeviceClip(next.deviceClip);
 
   // The backend decides whether it can open a layer at all. A recording backend opens one by recording an
   // `OpenLayer` command; the rasterizer allocates pixels. Neither is something the canvas can predict, which is
@@ -376,12 +375,33 @@ void Canvas::saveLayer(const Rect& bounds, const Paint& paint) {
     // mark; so the state is still pushed, which keeps `restore` balanced and sends the layer's contents to the
     // parent. That is a wrong picture but a stable one.
     //
+    // ## A refused layer still owes the backend an entry
+    //
+    // `beginLayer` answered false *without* pushing anything, but this canvas pushes its own state entry
+    // unconditionally and the matching `restore` calls `onRestore` unconditionally. Without an entry to pop,
+    // that restore takes the previous save instead: inside a successful layer it closes that layer early,
+    // restoring the draw layer and clip from *before* it, so every draw still meant for it lands in the parent
+    // under the outer clip. A UI that culls per child -- a card recording its content without testing it
+    // against the viewport, so a rounded element can sit entirely outside the clip -- reaches this whenever a
+    // group's bounds and the current clip are disjoint, and the symptom is a frame whose later draws are all
+    // clipped away.
+    //
+    // So the refusal is given the plain save it would have been: the entry is pushed *before* the clip below is
+    // narrowed, which is what makes it hold the state to return to rather than the state the refused layer
+    // would have drawn under. The pair now balances and the contents go to the parent as documented.
+    mImpl->backend->onSave();
+
     // The message names the *device bounds* rather than the target's size, because a recording backend has no
     // target: reading `mImpl->target->width()` here was a null dereference on the GPU path, and the size the
     // caller actually asked for is the more useful number anyway.
     MINILOG_WARN("[graphics/canvas] the backend refused a {}x{} layer; drawing without it",
             static_cast<int>(mImpl->deviceBounds.getRight()), static_cast<int>(mImpl->deviceBounds.getBottom()));
   }
+
+  // After the entry above, whichever kind it was: `beginLayer`'s own saved state and the plain save that stands
+  // in for a refused layer both have to hold the clip from *outside* the layer, because that is what the
+  // matching `restore` returns to.
+  mImpl->backend->setDeviceClip(next.deviceClip);
 
   mImpl->stack.push_back(std::move(next));
   mImpl->shapedClip.push_back(mImpl->shapedClip.back());

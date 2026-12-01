@@ -7913,3 +7913,66 @@ TEST(GpuRecording, SaveLayerBoundsAreInDeviceSpace) {
   EXPECT_NEAR(bounds.getWidth(), 108.0f, 0.01f) << "the layer target covers the scaled bounds";
   EXPECT_NEAR(bounds.getHeight(), 66.0f, 0.01f);
 }
+
+TEST(GpuRecording, ARefusedLayerKeepsTheSaveRestoreBalanced) {
+  // ## What a scrolled-out UI element used to do to the rest of the frame
+  //
+  // `GraphiteCanvasBackend::beginLayer` refuses a layer whose region does not intersect the current clip -- the
+  // case a cached card reaches whenever a rounded child scrolls completely past the viewport edge, because the
+  // cache records its children without testing each one against the clip. `Canvas::saveLayer` pushes its own
+  // state entry either way, and the matching `restore` always calls `onRestore`. Without a backend entry to
+  // pop, that restore took the save of the *enclosing* layer: it closed that layer early and restored the draw
+  // layer and clip from before it, so the enclosing layer's remaining content landed in the parent under the
+  // wrong clip -- the "everything after this point disappears until the next scroll" symptom.
+  //
+  // The refused layer therefore has to leave a plain backend save behind it. This asserts that by recording an
+  // outer layer, a refused inner one, and then a draw that must still belong to the outer layer and its clip.
+  auto list = std::make_shared<DrawList>();
+  auto canvas = makeRecordingCanvas(64, 64, list);
+  ASSERT_NE(canvas, nullptr) << "no recording backend could be created in this build";
+
+  // The outer layer covers the left half, so "inside it" and "outside it" have distinguishable clips.
+  canvas->saveLayer(graphics::Rect::MakeLTRB(0.0f, 0.0f, 32.0f, 64.0f), graphics::Paint {});
+
+  // Wholly outside both the target and the current clip: the backend cannot open this one.
+  canvas->saveLayer(graphics::Rect::MakeLTRB(64.0f, 64.0f, 128.0f, 128.0f), graphics::Paint {});
+  canvas->restore();
+
+  // Still inside the outer layer, so it must be recorded into that layer, under that layer's clip.
+  graphics::Paint blue;
+  blue.color = graphics::Color::MakeRGBA8(0, 0, 255, 255);
+  blue.antiAlias = false;
+  canvas->drawRect(graphics::Rect::MakeLTRB(4.0f, 4.0f, 20.0f, 20.0f), blue);
+
+  canvas->restore();
+
+  size_t opens = 0;
+  size_t closes = 0;
+  size_t drawIndex = 0;
+  size_t closeIndex = 0;
+  const DrawList::Command* draw = nullptr;
+  for (size_t index = 0; index < list->commands.size(); ++index) {
+    const DrawList::Command& command = list->commands[index];
+    switch (command.kind) {
+      case DrawList::Kind::OpenLayer: ++opens; break;
+      case DrawList::Kind::CloseLayer: ++closes; closeIndex = index; break;
+      case DrawList::Kind::Path: draw = &command; drawIndex = index; break;
+      default: break;
+    }
+  }
+
+  EXPECT_EQ(opens, 1u) << describeCommands(*list) << " -- the refused layer must not open one of its own";
+  EXPECT_EQ(closes, 1u) << describeCommands(*list) << " -- and the outer layer still closes exactly once";
+
+  ASSERT_NE(draw, nullptr) << describeCommands(*list) << " -- the draw inside the outer layer was dropped";
+  EXPECT_EQ(draw->layer, 1u) << describeCommands(*list)
+                             << " -- the draw fell out of the layer it belongs to: the refused layer's restore"
+                                " popped the outer layer's save";
+  EXPECT_FLOAT_EQ(draw->clipRect.getLeft(), 0.0f) << describeCommands(*list);
+  EXPECT_FLOAT_EQ(draw->clipRect.getTop(), 0.0f) << describeCommands(*list);
+  EXPECT_FLOAT_EQ(draw->clipRect.getRight(), 32.0f)
+    << describeCommands(*list) << " -- the clip was restored from before the outer layer";
+  EXPECT_FLOAT_EQ(draw->clipRect.getBottom(), 64.0f) << describeCommands(*list);
+  EXPECT_LT(drawIndex, closeIndex)
+    << describeCommands(*list) << " -- the outer layer closed before its remaining draw was recorded";
+}

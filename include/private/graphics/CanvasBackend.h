@@ -213,6 +213,11 @@ public:
    * @return false when the layer could not be opened, in which case the canvas keeps drawing into its
    *         parent. A refused layer is a wrong picture but a stable one -- the trade the raster backend
    *         already documents for a failed allocation -- and it beats an unbalanced save/restore pair.
+   *
+   *         A refusal must leave the backend's state stack exactly as it was: nothing pushed, nothing
+   *         popped. The canvas pushes its own state entry either way and calls `onSave` itself when this
+   *         answers false, so a backend that pushed a partial entry here would leave one extra entry for
+   *         the matching `restore` to hit -- which is the same corruption from the other direction.
    */
   virtual bool beginLayer(const Rect& deviceBounds, const Paint& paint) = 0;
 
