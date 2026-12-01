@@ -1628,82 +1628,32 @@ backend::Result GpuRenderer::uniformSetForSlot(std::vector<backend::DescriptorSe
 }
 
 /**
- * @return a hash of **every** pixel of @p pixmap and its dimensions, for use as a cache key.
+ * @return the placement cache key for @p image under @p sampling.
  *
- * ## Why this is complete rather than sampled
+ * The pixels come from `Bitmap::contentHash`, which computes them **once per version** and caches them;
+ * this used to hash every pixel of every bitmap on every frame (2.3 ms for a 4.65 MB frame, 5-6.6 ms for
+ * 8.13 MB). The sampling is folded in here rather than into the bitmap's key because it is a property of
+ * the draw, not of the picture: the same glyph sampled linearly and cubically is one bitmap and two
+ * placements.
  *
- * It used to hash every row at three columns -- the first, the middle and the last -- to keep the per-frame cost of a
- * large bitmap below the upload it guards. That is a heuristic key, and a heuristic key substitutes one bitmap's pixels
- * for another's whenever the difference lies outside the sample. For a glyph the sample catches almost everything, since
- * a glyph's coverage runs the height of its box and its box is a few texels wide; for anything *sparse* it catches
- * almost nothing, and a **mask** is the worst case: it is a target-sized bitmap of which one document's worth is drawn,
- * so it is transparent nearly everywhere, and thirteen documents' masks in one panel all miss the three sampled columns.
- *
- * They therefore hashed alike, the placement cache gave them one entry, one mask's pixels were uploaded, and every other
- * masked layer was multiplied by *that* mask's coverage -- which for a document whose mask content is elsewhere is a
- * coverage of zero, so the layer vanished. Measured: the corpus grid lost `mask.svg`'s cell entirely (`detail 1196/0`)
- * while the same document drawn alone matched the rasterizer byte for byte.
- *
- * The cost is real and is paid deliberately: a 606x306 mask is 185k FNV steps, about 0.2 ms, against a texture write of
- * the same size. A wrong picture that looks deliberate is worse than a slower frame, and the sampler cannot be made
- * correct by sampling more cleverly -- only by covering everything.
- *
- * The dimensions are folded in first: two bitmaps of different sizes must not hash alike merely because their pixels
- * coincide, since the descriptor set, the texture and the quad are all built from the size.
+ * The key is complete rather than sampled, and the reason is recorded on `Bitmap::contentHash`: a sampled
+ * key gave thirteen sparse masks one placement, and every masked layer after the first was multiplied by
+ * the wrong coverage. Synthesized clip masks still arrive with their own key (`knownHash`), which is a
+ * key over the path and the clip rather than over pixels no one has rasterized yet.
  */
-uint64_t hashImage(const graphics::ImageInfo& info, const graphics::Pixmap& pixmap,
-        const SamplingOptions& sampling) {
-  // FNV-1a, chosen because it is four lines and has no state beyond the accumulator.
-  uint64_t hash = 1469598103934665603ULL;
+uint64_t hashImage(const graphics::Bitmap& image, const SamplingOptions& sampling) {
+  // FNV-1a over the content key, continuing the same accumulator the bitmap used, so the sampling is part
+  // of one number rather than a second key the placement table would have to be two-dimensional over.
+  uint64_t hash = image.contentHash();
   const auto mix = [&hash](const uint64_t value) {
     hash ^= value;
     hash *= 1099511628211ULL;
   };
-  mix(info.width());
-  mix(info.height());
-  // Two bitmaps with the same bytes but different colour spaces are different pictures, so the space
-  // is part of the content key: without it a P3 image could be served the placement of an sRGB one.
-  mix(info.colorSpace() != nullptr ? info.colorSpace()->hash() : 0);
   mix(sampling.filter == FilterMode::kLinear ? 1u : 0u);
   mix(static_cast<uint64_t>(sampling.mipmap));
   mix(sampling.useCubic ? 1u : 0u);
   mix(static_cast<uint64_t>(sampling.cubic.b * 1000.0f));
   mix(static_cast<uint64_t>(sampling.cubic.c * 1000.0f));
-
-  const int width = pixmap.width();
-  const int height = pixmap.height();
-  if (width <= 0 || height <= 0) return hash;
-
-  // ## The pixels are hashed as bytes, not through the accessor
-  //
-  // This loop runs once per distinct bitmap on every submit, and a 1024x1024 glyph page is a
-  // million `getPixelARGB32` calls: each one decodes the texel's format, converts it to ARGB and
-  // rounds, which costs about ten nanoseconds and therefore about ten milliseconds a frame. That
-  // was 47 ms on a 2048x2048 page -- the whole "present" floor.
-  //
-  // The accessor's conversion is not needed for what this hash is for: it only has to distinguish
-  // one bitmap from another, and raw bytes do that exactly. Folding eight bytes per FNV step keeps
-  // the arithmetic proportional to the *bytes*, not to the texels times a format dispatch: the same
-  // page hashes in under a millisecond and no picture changes, because the key still covers every
-  // pixel.
-  const auto* bytes = static_cast<const uint8_t*>(pixmap.pixels());
-  const size_t rowBytes = pixmap.rowBytes();
-  if (bytes == nullptr || rowBytes == 0) return hash;
-  const size_t pixelBytes = pixmap.info().bytesPerPixel();
-  if (pixelBytes == 0) return hash;
-  const size_t usedBytes = static_cast<size_t>(width) * pixelBytes;
-  for (int y = 0; y < height; ++y) {
-    const uint8_t* row = bytes + static_cast<size_t>(y) * rowBytes;
-    size_t offset = 0;
-    for (; offset + sizeof(uint64_t) <= usedBytes; offset += sizeof(uint64_t)) {
-      uint64_t word = 0;
-      std::memcpy(&word, row + offset, sizeof(word));
-      mix(word);
-    }
-    for (; offset < usedBytes; ++offset) {
-      mix(row[offset]);
-    }
-  }
   return hash;
 }
 
@@ -1952,9 +1902,13 @@ GpuRenderer::ImagePlacement* GpuRenderer::ensureImagePlacement(const Bitmap& ima
   // A frame numbers its images from zero and allocates a fresh list, so an index names a different bitmap every frame
   // and an index-keyed cache could never hit across frames -- every glyph and image was placed and re-uploaded every
   // frame. Keyed on the content, the same glyph in the next frame finds its rectangle in the page it is already in.
+  //
+  // `image.contentHash()` is the bitmap's own cached key, so a frame whose bitmaps did not change pays nothing to
+  // re-derive it. A synthesized mask carries `knownHash` instead -- a key over the path and the clip, which is
+  // cheaper and more precise than hashing pixels that were just rasterized from that same path.
   const uint64_t hash = knownHash != 0 && info.colorSpace() == nullptr
     ? knownHash
-    : hashImage(info, pixmap, sampling);
+    : hashImage(image, sampling);
   if (const auto found = mImagePlacements.find(hash);
       found != mImagePlacements.end() && found->second.textureId != kNoSampledTexture) {
     return &found->second;

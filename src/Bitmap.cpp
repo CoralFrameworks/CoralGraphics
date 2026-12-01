@@ -20,6 +20,60 @@
 
 namespace graphics {
 
+namespace {
+
+/**
+ * @return a hash of @p info and every pixel byte of @p pixmap.
+ *
+ * FNV-1a, four lines and no state beyond the accumulator. The pixels are hashed as bytes rather than
+ * through the pixel accessor: the accessor decodes the texel's format and converts it to ARGB for every
+ * texel, which costs about ten nanoseconds each and therefore ten milliseconds on a 1024x1024 page. The
+ * key only has to distinguish one bitmap from another, and raw bytes do that exactly.
+ *
+ * Eight bytes per FNV step keeps the arithmetic proportional to the bytes rather than to the texels times
+ * a format dispatch. The dimensions and the colour space are folded in first, so two bitmaps of different
+ * sizes -- or the same bytes in different spaces -- cannot hash alike just because their pixels coincide.
+ */
+uint64_t hashPixels(const ImageInfo& info, const Pixmap& pixmap) noexcept {
+  constexpr uint64_t kOffsetBasis = 1469598103934665603ULL;
+  constexpr uint64_t kPrime = 1099511628211ULL;
+
+  uint64_t hash = kOffsetBasis;
+  const auto mix = [&hash](const uint64_t value) {
+    hash ^= value;
+    hash *= kPrime;
+  };
+  mix(static_cast<uint64_t>(info.width()));
+  mix(static_cast<uint64_t>(info.height()));
+  mix(info.colorSpace() != nullptr ? info.colorSpace()->hash() : 0);
+
+  const int width = pixmap.width();
+  const int height = pixmap.height();
+  if (width <= 0 || height <= 0) return hash;
+
+  const auto* bytes = static_cast<const uint8_t*>(pixmap.pixels());
+  const size_t rowBytes = pixmap.rowBytes();
+  const size_t pixelBytes = pixmap.info().bytesPerPixel();
+  if (bytes == nullptr || rowBytes == 0 || pixelBytes == 0) return hash;
+
+  const size_t usedBytes = static_cast<size_t>(width) * pixelBytes;
+  for (int y = 0; y < height; ++y) {
+    const uint8_t* row = bytes + static_cast<size_t>(y) * rowBytes;
+    size_t offset = 0;
+    for (; offset + sizeof(uint64_t) <= usedBytes; offset += sizeof(uint64_t)) {
+      uint64_t word = 0;
+      std::memcpy(&word, row + offset, sizeof(word));
+      mix(word);
+    }
+    for (; offset < usedBytes; ++offset) {
+      mix(row[offset]);
+    }
+  }
+  return hash;
+}
+
+} // namespace anonymous
+
 Bitmap Bitmap::allocate(const ImageInfo& info) {
   const size_t byteSize = info.computeByteSize();
   if (byteSize == 0) {
@@ -35,6 +89,7 @@ Bitmap Bitmap::allocate(const ImageInfo& info) {
   bitmap.mRowBytes = info.minRowBytes();
   // The allocation is the only place a writable bitmap comes from, so the flag is set here and nowhere else.
   bitmap.mWritable = true;
+  bitmap.mContentKey = makeContentKey();
   return bitmap;
 }
 
@@ -60,6 +115,7 @@ Bitmap Bitmap::fromData(const ImageInfo& info, const Data& data, const size_t ro
   // Borrowed bytes are read-only: they may be a decoder's output, a memory mapping or a shared constant, and
   // there is no way to tell from here which. Writing through a view of them would corrupt the source.
   bitmap.mWritable = false;
+  bitmap.mContentKey = makeContentKey();
   return bitmap;
 }
 
@@ -72,6 +128,9 @@ Bitmap Bitmap::makeDeepCopy() const {
   copy.mData = Data::makeCopy(mData.bytes(), mData.size());
   copy.mRowBytes = mRowBytes;
   copy.mWritable = true;
+  // Independent pixels, so independent cache state: sharing it would let a write through one copy
+  // invalidate the other's key, and -- worse -- let the other serve a hash of pixels it no longer has.
+  copy.mContentKey = makeContentKey();
   return copy;
 }
 
@@ -82,7 +141,39 @@ Pixmap Bitmap::makePixmap() const noexcept {
 
 Pixmap Bitmap::lockPixels() noexcept {
   if (isEmpty() || !mWritable) return {};
+  // The writable view is the one sanctioned way these bytes change, so it is where the cached content key
+  // stops being true. Invalidated here rather than on some later "finished writing" call because there is no
+  // such call: the view is a `Pixmap`, which has no lifetime hook.
+  invalidateContentKey();
   return Pixmap(mInfo, mData);
+}
+
+uint64_t Bitmap::contentHash() const noexcept {
+  if (isEmpty()) return 0;
+  if (mContentKey == nullptr) {
+    // Every constructor sets one. Defensive rather than likely: serving a hash that can never be invalidated
+    // would be the silent-stale-picture failure this cache must not introduce.
+    return hashPixels(mInfo, makePixmap());
+  }
+
+  // Read the generation *before* the hash: a writer that bumps it after this read makes the loaded hash
+  // stale-and-tagged-old, which the comparison below rejects. The value is forced non-zero because zero is
+  // this cache's "not computed" marker.
+  const uint64_t generation = mContentKey->generation.load(std::memory_order_acquire);
+  const uint64_t cached = mContentKey->hash.load(std::memory_order_acquire);
+  if (cached != 0 && mContentKey->hashGeneration.load(std::memory_order_acquire) == generation) {
+    return cached;
+  }
+
+  const Pixmap pixmap = makePixmap();
+  if (pixmap.isEmpty()) return 0;
+  uint64_t value = hashPixels(mInfo, pixmap);
+  if (value == 0) value = 1;
+  // Hash first, generation second: a reader that sees the new generation and the old hash recomputes, which
+  // is slower but still right. The opposite order could serve an old hash under a current generation.
+  mContentKey->hash.store(value, std::memory_order_release);
+  mContentKey->hashGeneration.store(generation, std::memory_order_release);
+  return value;
 }
 
 bool Bitmap::erase(const Color& color) noexcept {

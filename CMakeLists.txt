@@ -836,6 +836,7 @@ if (CORAL_BUILD_TESTS)
       tests/test_ColorSpace.cpp
       tests/test_ColorSpaceXform.cpp
       tests/test_Data.cpp
+      tests/test_Bitmap.cpp
       tests/test_Font.cpp
       tests/test_FontManager.cpp
       tests/test_Boolean.cpp

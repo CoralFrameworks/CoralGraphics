@@ -23,6 +23,10 @@
 
 #include <geometry/Color.h>
 
+#include <atomic>
+#include <cstdint>
+#include <memory>
+
 namespace graphics {
 
 /**
@@ -67,10 +71,12 @@ public:
     : mInfo(std::move(other.mInfo)),
       mData(other.mData),
       mRowBytes(other.mRowBytes),
-      mWritable(other.mWritable) {
+      mWritable(other.mWritable),
+      mContentKey(std::move(other.mContentKey)) {
     other.mInfo = ImageInfo{};
     other.mRowBytes = 0;
     other.mWritable = false;
+    other.mContentKey.reset();
   }
 
   Bitmap& operator=(Bitmap&& other) noexcept {
@@ -79,9 +85,11 @@ public:
       mData = other.mData;
       mRowBytes = other.mRowBytes;
       mWritable = other.mWritable;
+      mContentKey = std::move(other.mContentKey);
       other.mInfo = ImageInfo{};
       other.mRowBytes = 0;
       other.mWritable = false;
+      other.mContentKey.reset();
     }
     return *this;
   }
@@ -169,11 +177,70 @@ public:
   /** The bytes, for a caller that needs to hand them to a decoder or a texture upload. */
   [[nodiscard]] const Data& data() const noexcept { return mData; }
 
+  /**
+   * @return a content key that identifies these pixels, computed once and cached until they are written.
+   *
+   * ## Why this is a method on the bitmap rather than a helper at the one call site
+   *
+   * The renderer keys its image placement cache on the pixels, so it needs a hash of every bitmap on
+   * every frame. Computing it at the call site meant hashing all of a frame's pixels each frame --
+   * measured at 2.3 ms for 4.65 MB and 5-6.6 ms for 8.13 MB, which is purely the cost of re-deriving a
+   * number that did not change. The cache belongs with the bytes it describes, which is also the only
+   * place that knows when they change: every sanctioned write goes through @c lockPixels (and therefore
+   * through @c erase), and that is where the key is invalidated.
+   *
+   * ## What the key covers, and why it covers all of it
+   *
+   * The dimensions, the colour space and **every** pixel byte. A key that sampled rows was tried and
+   * removed: it substituted one bitmap's pixels for another whenever the difference lay outside the
+   * sample, and a mostly-transparent mask was the worst case -- masks hashed alike, one was uploaded,
+   * and every other masked layer was multiplied by the wrong coverage. The cost of completeness is paid
+   * once per version now, which is what makes it affordable.
+   *
+   * The key is not affected by the sampling options: two draws of the same pixels with different filters
+   * are the same content, and the caller folds the sampling into its own cache key. Padding between rows
+   * is ignored, since it carries no picture.
+   *
+   * ## Sharing and invalidation
+   *
+   * The cache state is shared by every `Bitmap` that shares the pixels, so a write through one of them
+   * invalidates the key for all -- which is what makes an in-place-written glyph page correct: the atlas
+   * writes through its own handle and the recorded frame holds a copy. The state is reference-counted and
+   * dies with the last bitmap.
+   */
+  [[nodiscard]] uint64_t contentHash() const noexcept;
+
 private:
+  /**
+   * The hash cache, shared by every `Bitmap` over the same pixels.
+   *
+   * The generation is what makes an invalidation race benign: a hash is only served when the generation it
+   * was computed under is still current, so a computation that raced a write is recomputed rather than
+   * returned.
+   */
+  struct ContentKey {
+    std::atomic<uint64_t> generation { 1 };
+    std::atomic<uint64_t> hash { 0 };
+    std::atomic<uint64_t> hashGeneration { 0 };
+  };
+
+  /** @return a fresh, independent cache state for pixels this bitmap is the only holder of yet. */
+  [[nodiscard]] static std::shared_ptr<ContentKey> makeContentKey() {
+    return std::make_shared<ContentKey>();
+  }
+
+  /** Marks the cached key stale. Every sanctioned write calls this. */
+  void invalidateContentKey() noexcept {
+    if (mContentKey != nullptr) {
+      mContentKey->generation.fetch_add(1, std::memory_order_acq_rel);
+    }
+  }
+
   ImageInfo mInfo;
   Data mData;
   size_t mRowBytes = 0;
   bool mWritable = false;
+  std::shared_ptr<ContentKey> mContentKey;
 };
 
 } // namespace graphics

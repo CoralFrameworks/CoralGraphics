@@ -5155,6 +5155,11 @@ TEST(GpuSurface, ARepeatedFrameUploadsNoTexturesTheSecondTime) {  // ## What a c
     }
     candidates.emplace_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
     candidates.emplace_back("/system/fonts/Roboto-Regular.ttf");
+    // macOS keeps its TrueType faces here; without one of these the test skipped on the platform this
+    // renderer is developed on, which left the cross-frame placement cache unmeasured exactly where it
+    // matters most.
+    candidates.emplace_back("/System/Library/Fonts/Supplemental/Arial.ttf");
+    candidates.emplace_back("/System/Library/Fonts/Supplemental/Times New Roman.ttf");
     for (const std::string& path: candidates) {
       std::ifstream file(path, std::ios::binary);
       if (file.good()) {
