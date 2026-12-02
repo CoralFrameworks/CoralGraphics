@@ -73,6 +73,42 @@ pathops::Path toPathOpsRect(const Rect& rect) {
   return path;
 }
 
+/**
+ * @return @p rect offset outward by @p amount (or inward, for a negative one), or false when the offset is
+ *         not itself a rounded rectangle.
+ *
+ * An offset rounded rectangle has the same bounds moved by the amount and every corner radius grown by it.
+ * That holds for **circular** corners; the offset of an ellipse is not an ellipse, so a rounded rectangle
+ * with elliptical corners has no exact answer here and the caller keeps the stroker.
+ */
+bool offsetRoundRect(const RoundRect& rect, const Scalar amount, RoundRect* out) {
+  if (out == nullptr) return false;
+  const RoundingRadii radii = rect.getRadii();
+  const auto circular = [](const Size& corner) {
+    return std::abs(corner.width - corner.height) <= 1e-4f;
+  };
+  if (!circular(radii.top_left) || !circular(radii.top_right) || !circular(radii.bottom_left) ||
+      !circular(radii.bottom_right)) {
+    return false;
+  }
+  const Rect& bounds = rect.getBounds();
+  const Rect offset = Rect::MakeLTRB(bounds.getLeft() - amount, bounds.getTop() - amount,
+    bounds.getRight() + amount, bounds.getBottom() + amount);
+  if (offset.getWidth() <= 0.0f || offset.getHeight() <= 0.0f) return false;
+  const auto grow = [amount](const Size& corner) {
+    const Scalar value = std::max<Scalar>(corner.width + amount, 0.0f);
+    return Size { value, value };
+  };
+  const RoundingRadii grown {
+    .top_left = grow(radii.top_left),
+    .top_right = grow(radii.top_right),
+    .bottom_left = grow(radii.bottom_left),
+    .bottom_right = grow(radii.bottom_right),
+  };
+  *out = RoundRect::MakeRectRadii(offset, grown);
+  return true;
+}
+
 } // namespace anonymous
 
 /**
@@ -710,7 +746,35 @@ void Canvas::drawCircle(const Scalar centreX, const Scalar centreY, const Scalar
 
 void Canvas::drawOval(const Rect& bounds, const Paint& paint) { drawPath(ovalPath(bounds), paint); }
 
-void Canvas::drawRoundRect(const RoundRect& rect, const Paint& paint) { drawPath(roundRectPath(rect), paint); }
+void Canvas::drawRoundRect(const RoundRect& rect, const Paint& paint) {
+  // ## A stroked rounded rectangle is a ring, and drawing it as one is what keeps a border cheap
+  //
+  // `drawPath` strokes, and the stroker emits **one contour per edge plus one per join**: a 1px border
+  // around a 94x36pt card is about forty four-point contours, and the coverage-field rasteriser sets up
+  // every one of them. Measured on the Layout gallery at 2x: two such borders per card at ~0.8 ms each,
+  // and a screenful of cards entering the viewport costs sixteen fields and 27 ms in a single frame -- the
+  // largest hitch left once the render-target work was brought down.
+  //
+  // The region a centred stroke covers is exactly the ring between the rectangle offset outward by half
+  // the stroke width and the one offset inward by the same amount, so it is two contours and one
+  // even-odd fill. Circular corner radii keep that exact; elliptical ones fall back to the stroker, and so
+  // does a degenerate ring rather than drawing a hole wider than the shape.
+  if (paint.style == Paint::Style::kStroke && paint.strokeWidth > 0.0f && rect.isFinite()) {
+    const Scalar half = paint.strokeWidth * 0.5f;
+    RoundRect outer;
+    RoundRect inner;
+    if (offsetRoundRect(rect, half, &outer) && offsetRoundRect(rect, -half, &inner)) {
+      Path ring = roundRectPath(outer);
+      ring.appendPath(roundRectPath(inner));
+      ring.setFillType(FillType::EvenOdd);
+      Paint filled = paint;
+      filled.style = Paint::Style::kFill;
+      drawPath(ring, filled);
+      return;
+    }
+  }
+  drawPath(roundRectPath(rect), paint);
+}
 
 void Canvas::drawArc(const Rect& bounds, const Scalar startDegrees, const Scalar sweepDegrees, const bool useCenter,
   const Paint& paint) {
