@@ -1162,6 +1162,189 @@ TEST(PlatformRunner, MultisampleResolveProducesTheDrawnColour) {
 }
 
 /**
+ * `ColorWriteMask` is one semantic, and every backend has to read it the same way.
+ *
+ * ## What this is guarding
+ *
+ * `ColorWriteMask` used to be a bare `uint8_t`, so zero meant both "the caller left the field alone" and
+ * "write nothing", and each backend chose: Metal answered *write red*, Vulkan *write nothing*, and the
+ * canvas's stencil accumulation pass -- the one caller that asks for nothing -- painted the red channel of
+ * every fan it rasterised. That surfaced as a red wash over control backgrounds when `drawRoundRect` began
+ * drawing a border as one ring whose fan covers the whole shape.
+ *
+ * So this draws the same triangle twice, once through a pipeline that writes no colour and once through
+ * one that writes all of it, and requires the first to leave the clear colour untouched. It runs against
+ * every backend the build has, which is the only way the two answers cannot drift apart again without a
+ * test noticing.
+ */
+TEST(PlatformRunner, ColorWriteMaskNoneLeavesTheColourAttachmentUntouched) {
+  forEachExpectedBackend([](const ExpectedBackend& expected) {
+    DeviceHandle device;
+    Device* api = nullptr;
+    if (!createDeviceOrSkip(device, expected, api)) {
+      return;
+    }
+
+    constexpr uint32_t kSize = 16;
+    // A readback of R8G8B8A8 bytes read as little-endian words: red is 0xFF0000FF and blue is 0xFFFF0000.
+    constexpr uint32_t kDrawn = 0xFF0000FFu;
+    constexpr uint32_t kCleared = 0xFFFF0000u;
+
+    TextureHandle texture = TextureHandle::invalid();
+    ASSERT_RHI_SUCCESS(api->createTexture(
+            TextureDescriptor::texture2D(kSize, kSize, PixelFormat::R8G8B8A8_UNORM,
+                    static_cast<TextureUsages>(TextureUsage::ColorAttachment | TextureUsage::Sampled)),
+            &texture));
+    TextureViewDescriptor viewDescriptor;
+    viewDescriptor.texture = texture;
+    viewDescriptor.dimension = TextureViewDimension::Texture2D;
+    TextureViewHandle view = TextureViewHandle::invalid();
+    ASSERT_RHI_SUCCESS(api->createTextureView(viewDescriptor, &view));
+
+    RenderPassDescriptor passDescriptor;
+    passDescriptor.colorAttachmentCount = 1;
+    passDescriptor.colorFormats[0] = PixelFormat::R8G8B8A8_UNORM;
+    RenderPassHandle renderPass = RenderPassHandle::invalid();
+    ASSERT_RHI_SUCCESS(api->createRenderPass(passDescriptor, &renderPass));
+
+    const std::string vertexSource = "#version 310 es\n"
+                                     "layout(location = 0) in vec2 aPos;\n"
+                                     "void main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+    const std::string fragmentSource = "#version 310 es\nprecision mediump float;\n"
+                                       "layout(location = 0) out vec4 o;\n"
+                                       "void main() { o = vec4(1.0, 0.0, 0.0, 1.0); }\n";
+    const auto makeModule = [&](const std::string& source, const ShaderStage stage) {
+      ShaderModuleDescriptor descriptor;
+      descriptor.stage = stage;
+      descriptor.language = ShaderModuleDescriptor::Language::GLSL;
+      descriptor.code = source.c_str();
+      descriptor.codeSize = source.size() + 1;
+      descriptor.label = "color-write-mask-test";
+      ShaderModuleHandle handle = ShaderModuleHandle::invalid();
+      const Result result = api->createShaderModule(descriptor, &handle);
+      return std::make_pair(result, handle);
+    };
+    const auto [vertexResult, vertexModule] = makeModule(vertexSource, ShaderStage::Vertex);
+    if (!isSuccess(vertexResult)) {
+      GTEST_SKIP() << "this build cannot compile GLSL source into a shader module";
+    }
+    const auto [fragmentResult, fragmentModule] = makeModule(fragmentSource, ShaderStage::Fragment);
+    ASSERT_RHI_SUCCESS(fragmentResult);
+
+    PipelineLayoutDescriptor pipelineLayoutDescriptor;
+    PipelineLayoutHandle pipelineLayout = PipelineLayoutHandle::invalid();
+    ASSERT_RHI_SUCCESS(api->createPipelineLayout(pipelineLayoutDescriptor, &pipelineLayout));
+
+    const float triangle[6] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
+    BufferHandle vertices = BufferHandle::invalid();
+    ASSERT_RHI_SUCCESS(api->createBuffer(BufferDescriptor::vertex(sizeof(triangle), triangle), &vertices));
+
+    const auto makePipeline = [&](const ColorWriteMask mask, const char* label) {
+      RenderPipelineDescriptor descriptor;
+      descriptor.layout = pipelineLayout;
+      descriptor.vertexModule = vertexModule;
+      descriptor.fragmentModule = fragmentModule;
+      descriptor.vertexInput.bufferCount = 1;
+      descriptor.vertexInput.buffers[0].stride = sizeof(float) * 2;
+      descriptor.vertexInput.buffers[0].stepMode = VertexStepMode::Vertex;
+      descriptor.vertexInput.buffers[0].firstAttribute = 0;
+      descriptor.vertexInput.buffers[0].attributeCount = 1;
+      descriptor.vertexInput.attributeCount = 1;
+      descriptor.vertexInput.attributes[0].shaderLocation = 0;
+      descriptor.vertexInput.attributes[0].bufferIndex = 0;
+      descriptor.vertexInput.attributes[0].format = VertexFormat::Float2;
+      descriptor.vertexInput.attributes[0].offset = 0;
+      descriptor.depthStencil.depthTestEnable = false;
+      descriptor.depthStencil.depthWriteEnable = false;
+      descriptor.colorTargetCount = 1;
+      descriptor.colorTargets[0].format = PixelFormat::R8G8B8A8_UNORM;
+      descriptor.colorTargets[0].writeMask = mask;
+      descriptor.compatibleRenderPass = renderPass;
+      descriptor.label = label;
+      RenderPipelineHandle pipeline = RenderPipelineHandle::invalid();
+      EXPECT_TRUE(isSuccess(api->createRenderPipeline(descriptor, &pipeline)));
+      return pipeline;
+    };
+    const RenderPipelineHandle noColour = makePipeline(ColorWriteMask::None, "color-write-mask-none");
+    const RenderPipelineHandle allColour = makePipeline(ColorWriteMask::All, "color-write-mask-all");
+
+    const uint64_t readbackSize = static_cast<uint64_t>(kSize) * kSize * 4;
+    BufferDescriptor readbackDescriptor;
+    readbackDescriptor.size = readbackSize;
+    readbackDescriptor.usage = static_cast<BufferUsages>(BufferUsage::TransferDst);
+    readbackDescriptor.memoryUsage = MemoryUsage::GpuToCpu;
+    readbackDescriptor.label = "color-write-mask-readback";
+    BufferHandle readback = BufferHandle::invalid();
+    ASSERT_RHI_SUCCESS(api->createBuffer(readbackDescriptor, &readback));
+
+    CommandBuffer* commandBuffer = nullptr;
+    ASSERT_RHI_SUCCESS(api->createCommandBuffer(CommandBufferDescriptor{}, &commandBuffer));
+
+    /** Runs one pass with @p pipeline, reads the centre texel, and leaves the clear behind. */
+    const auto drawAndRead = [&](const RenderPipelineHandle pipeline) {
+      EXPECT_TRUE(isSuccess(commandBuffer->begin()));
+      RenderPassBeginInfo passInfo;
+      passInfo.renderPass = renderPass;
+      passInfo.colorAttachmentCount = 1;
+      passInfo.colorAttachments[0].view = view;
+      passInfo.colorAttachments[0].loadOp = LoadOp::Clear;
+      passInfo.colorAttachments[0].storeOp = StoreOp::Store;
+      passInfo.colorAttachments[0].clearColor = Color { 0.0f, 0.0f, 1.0f, 1.0f };
+      passInfo.renderArea = { kSize, kSize };
+      EXPECT_TRUE(isSuccess(commandBuffer->beginRenderPass(passInfo)));
+      EXPECT_TRUE(isSuccess(commandBuffer->bindRenderPipeline(pipeline)));
+      EXPECT_TRUE(isSuccess(commandBuffer->setVertexBuffer(0, vertices, 0)));
+      EXPECT_TRUE(isSuccess(commandBuffer->draw(3, 1, 0, 0)));
+      EXPECT_TRUE(isSuccess(commandBuffer->endRenderPass()));
+
+      BufferTextureCopy copy;
+      copy.buffer = readback;
+      copy.texture = texture;
+      copy.bufferRegion.dstOffset = 0;
+      copy.bufferRegion.size = readbackSize;
+      copy.textureRegion.textureOrigin = { 0, 0, 0 };
+      copy.textureRegion.size = { kSize, kSize, 1 };
+      copy.textureRegion.mipLevel = 0;
+      copy.textureRegion.baseArrayLayer = 0;
+      copy.textureRegion.arrayLayerCount = 1;
+      EXPECT_TRUE(isSuccess(commandBuffer->copyTextureToBuffer(copy)));
+      EXPECT_TRUE(isSuccess(commandBuffer->end()));
+      EXPECT_TRUE(isSuccess(api->executeCommandBuffer(*commandBuffer)));
+      EXPECT_TRUE(isSuccess(api->waitIdle()));
+
+      void* mapped = nullptr;
+      EXPECT_TRUE(isSuccess(api->mapBuffer(readback, 0, readbackSize, &mapped)));
+      uint32_t centre = 0;
+      if (mapped != nullptr) {
+        centre = static_cast<const uint32_t*>(mapped)[(kSize / 2) * kSize + kSize / 2];
+      }
+      api->unmapBuffer(readback);
+      return centre;
+    };
+
+    const uint32_t noneDrawn = drawAndRead(noColour);
+    const uint32_t allDrawn = drawAndRead(allColour);
+    std::printf("  colour write mask: none %08x (expected clear %08x), all %08x (expected drawn %08x)\n",
+            noneDrawn, kCleared, allDrawn, kDrawn);
+    EXPECT_EQ(noneDrawn, kCleared) << "a pipeline that writes no colour changed the attachment";
+    EXPECT_EQ(allDrawn, kDrawn) << "a pipeline that writes every channel did not reach the attachment";
+
+    api->destroyBuffer(readback);
+    api->destroyCommandBuffer(commandBuffer);
+    api->destroyRenderPipeline(noColour);
+    api->destroyRenderPipeline(allColour);
+    api->destroyBuffer(vertices);
+    api->destroyPipelineLayout(pipelineLayout);
+    api->destroyShaderModule(vertexModule);
+    api->destroyShaderModule(fragmentModule);
+    api->destroyRenderPass(renderPass);
+    api->destroyTextureView(view);
+    api->destroyTexture(texture);
+    EXPECT_RHI_SUCCESS(api->waitIdle());
+  });
+}
+
+/**
  * The GLSL-direct path, end to end: a shader handed to the driver as written, with the caller's own
  * name -> location table standing in for the reflection a SPIR-V module would have carried.
  *

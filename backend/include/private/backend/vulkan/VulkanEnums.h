@@ -133,7 +133,7 @@ template<typename Handle>
 [[nodiscard]] VkIndexType toVkIndexType(IndexFormat format) noexcept;
 [[nodiscard]] VkQueryType toVkQueryType(QueryType type) noexcept;
 [[nodiscard]] VkDescriptorType toVkDescriptorType(BindingType type) noexcept;
-[[nodiscard]] VkColorComponentFlags toVkColorWriteMask(uint8_t mask) noexcept;
+[[nodiscard]] VkColorComponentFlags toVkColorWriteMask(ColorWriteMask mask) noexcept;
 [[nodiscard]] VkAttachmentLoadOp toVkLoadOp(LoadOp op) noexcept;
 [[nodiscard]] VkAttachmentStoreOp toVkStoreOp(StoreOp op) noexcept;
 

@@ -163,12 +163,49 @@ struct BlendState {
   }
 };
 
+/**
+ * Which colour channels a per-attachment write covers.
+ *
+ * ## Why this is an enum rather than the `uint8_t` bitmask it was
+ *
+ * A bare bitmask gives zero two meanings -- "the caller left the field alone" and "write nothing" -- and
+ * a backend has to pick one. They picked differently: Metal read zero as *write red*, Vulkan as *write
+ * nothing*, and the canvas's stencil accumulation pass, which is the one caller that means it, painted a
+ * red wash over every shape whose fan its cover pass did not repaint. An enum removes the question: a
+ * caller that wants nothing says `None`, a caller that does not care leaves the default `All`, and no
+ * backend has to invent a third answer for a value nobody asked for.
+ *
+ * The bit values are the channel order every backend's own mask happens to be written in (R, G, B, A),
+ * so the conversions stay a table and not a translation.
+ */
+enum class ColorWriteMask : uint8_t {
+  None = 0x0,
+  Red = 0x1,
+  Green = 0x2,
+  Blue = 0x4,
+  Alpha = 0x8,
+  All = Red | Green | Blue | Alpha,
+};
+
+constexpr ColorWriteMask operator|(const ColorWriteMask a, const ColorWriteMask b) noexcept {
+  return static_cast<ColorWriteMask>(static_cast<uint8_t>(a) | static_cast<uint8_t>(b));
+}
+
+constexpr ColorWriteMask operator&(const ColorWriteMask a, const ColorWriteMask b) noexcept {
+  return static_cast<ColorWriteMask>(static_cast<uint8_t>(a) & static_cast<uint8_t>(b));
+}
+
+/** @return true when @p mask covers @p channel, which must be a single channel. */
+[[nodiscard]] constexpr bool hasColorChannel(const ColorWriteMask mask, const ColorWriteMask channel) noexcept {
+  return (static_cast<uint8_t>(mask) & static_cast<uint8_t>(channel)) != 0;
+}
+
 /** Per-attachment colour target configuration. */
 struct ColorTargetState {
   PixelFormat format = PixelFormat::Undefined;
   BlendState blend = {};
-  /** Bitmask of colour channels that may be written, bit 0 = R. Defaults to all channels. */
-  uint8_t writeMask = 0x0F;
+  /** Which colour channels this attachment's writes cover. */
+  ColorWriteMask writeMask = ColorWriteMask::All;
 };
 
 struct MultisampleState {

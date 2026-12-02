@@ -94,7 +94,7 @@ inline constexpr uint32_t kMaxVertexBufferSlots = 8;
 [[nodiscard]] MTLLoadAction toMtlLoadAction(LoadOp op);
 [[nodiscard]] MTLStoreAction toMtlStoreAction(StoreOp op);
 [[nodiscard]] MTLCullMode toMtlCullMode(CullMode mode);
-[[nodiscard]] MTLColorWriteMask toMtlColorWriteMask(uint8_t channels);
+[[nodiscard]] MTLColorWriteMask toMtlColorWriteMask(ColorWriteMask channels);
 [[nodiscard]] MTLTextureType toMtlTextureType(TextureType type, uint32_t sampleCount);
 [[nodiscard]] MTLTextureType toMtlTextureViewType(TextureViewDimension dimension, uint32_t arrayLayers);
 [[nodiscard]] MTLSamplerMinMagFilter toMtlMinMagFilter(FilterMode mode);

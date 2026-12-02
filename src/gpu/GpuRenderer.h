@@ -381,7 +381,7 @@ private:
     /** MSAA sample count of the target, so a single-sampled pipeline is never reused in a multisampled pass. */
     uint32_t sampleCount = 1;
     /** Destination colour write mask, bit 0 = red ... bit 3 = alpha. */
-    uint8_t writeMask = 0x0F;
+    backend::ColorWriteMask writeMask = backend::ColorWriteMask::All;
   };
 
   struct PipelineEntry {

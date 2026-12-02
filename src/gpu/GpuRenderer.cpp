@@ -435,6 +435,22 @@ Rect clampToTarget(const Rect& rect, const uint32_t width, const uint32_t height
 }
 
 /**
+ * @return @p channels as the RHI's colour write mask.
+ *
+ * The canvas records per-channel coverage as a four-bit integer -- subpixel text draws the same shape once
+ * per channel and attenuates the others -- while the RHI names the channels. This is the one place the two
+ * meet, so a second conversion cannot drift from this one.
+ */
+backend::ColorWriteMask colorWriteMaskFromChannels(const uint8_t channels) {
+  backend::ColorWriteMask mask = backend::ColorWriteMask::None;
+  if ((channels & 0x1u) != 0) mask = mask | backend::ColorWriteMask::Red;
+  if ((channels & 0x2u) != 0) mask = mask | backend::ColorWriteMask::Green;
+  if ((channels & 0x4u) != 0) mask = mask | backend::ColorWriteMask::Blue;
+  if ((channels & 0x8u) != 0) mask = mask | backend::ColorWriteMask::Alpha;
+  return mask;
+}
+
+/**
  * @return true when @p a and @p b can share one pipeline, one descriptor set and one scissor.
  *
  * Written here rather than using `CommandState::operator==`, which `DrawList.h` *declares* as a friend
@@ -3674,7 +3690,7 @@ backend::Result GpuRenderer::drawImageBatch(Frame& frame, const Batch& batch) {
   const PipelineKey key{ imageProgram, Variant::Plain, static_cast<uint8_t>(batch.state.blendMode),
                          target.format,
                          target.depthStencilView.valid() ? kDepthStencilFormat : backend::PixelFormat::Undefined,
-                         target.sampleCount, batch.state.channelMask };
+                         target.sampleCount, colorWriteMaskFromChannels(batch.state.channelMask) };
   backend::DescriptorSetHandle drawSet = set;
   if (imageProgram == Program::SdfPattern) {
     Frame::PlacedImage& placed = frame.images[imageIndex];
@@ -4698,7 +4714,7 @@ backend::Result GpuRenderer::createPipeline(const PipelineKey& key, const backen
       // the source by zero, which happens to produce the right pixels and leaves a blend state enabled that the
       // next command has to remember to turn off. The mask is now applied by the backend, so the pass says what
       // it means and there is no blend state to leak.
-      descriptor.colorTargets[0].writeMask = 0x0;
+      descriptor.colorTargets[0].writeMask = backend::ColorWriteMask::None;
       descriptor.colorTargets[0].blend = backend::BlendState::opaque();
       const backend::StencilOp passOp = key.variant == Variant::StencilWinding
                                           ? backend::StencilOp::IncrementWrap

@@ -418,7 +418,6 @@ struct GLRenderPipeline {
   uint32_t colorTargetCount = 0;
   PixelFormat depthStencilFormat = PixelFormat::Undefined;
   /** Cached color mask derived from the per-target write masks. */
-  bool colorWriteMask[4] = { true, true, true, true };
   std::string label;
 };
 

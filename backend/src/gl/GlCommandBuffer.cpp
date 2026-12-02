@@ -879,14 +879,15 @@ struct GLReplayState {
   bool blendEnabled = false;
   bool scissorEnabled = false;
   /**
-   * The colour channels currently written, as the pipeline's four-bit mask, or `0xFF` before anything set one.
+   * The colour channels currently written, and whether anything set them yet.
    *
-   * `0xFF` is the "never set" sentinel rather than `0x0F` -- the mask's own default -- so that the first
-   * pipeline to ask for the default still emits its `glColorMask`. Seeding it with the default would make that
-   * first call a no-op on paper and leave whatever the *previous* replay left in the context, which is the
-   * class of bug this field exists to prevent.
+   * The flag rather than a sentinel value: a sentinel has to be outside the mask's own domain, and the
+   * domain is now an enum that deliberately has no such value. Seeding the mask with its default and
+   * relying on a flag keeps the first pipeline's `glColorMask` emitted, which is what stops the replay
+   * inheriting whatever the previous one left in the context.
    */
-  uint8_t colorWriteMask = 0xFF;
+  ColorWriteMask colorWriteMask = ColorWriteMask::All;
+  bool colorWriteMaskSet = false;
   bool initialized = false;
 };
 
@@ -1192,11 +1193,14 @@ Result GLCommandBuffer::replay() {
     // Applied whenever it differs from what is in force, with the sentinel covering "nothing has been applied
     // yet". One `glColorMask` per pipeline change is far cheaper than the class of bug it removes.
     if (pipeline.colorTargetCount > 0) {
-      const uint8_t mask = pipeline.colorTargets[0].writeMask;
-      if (state.colorWriteMask != mask) {
-        api.glColorMask((mask & 0x1u) != 0 ? GL_TRUE : GL_FALSE, (mask & 0x2u) != 0 ? GL_TRUE : GL_FALSE,
-                (mask & 0x4u) != 0 ? GL_TRUE : GL_FALSE, (mask & 0x8u) != 0 ? GL_TRUE : GL_FALSE);
+      const ColorWriteMask mask = pipeline.colorTargets[0].writeMask;
+      if (!state.colorWriteMaskSet || state.colorWriteMask != mask) {
+        api.glColorMask(hasColorChannel(mask, ColorWriteMask::Red) ? GL_TRUE : GL_FALSE,
+                hasColorChannel(mask, ColorWriteMask::Green) ? GL_TRUE : GL_FALSE,
+                hasColorChannel(mask, ColorWriteMask::Blue) ? GL_TRUE : GL_FALSE,
+                hasColorChannel(mask, ColorWriteMask::Alpha) ? GL_TRUE : GL_FALSE);
         state.colorWriteMask = mask;
+        state.colorWriteMaskSet = true;
       }
     }
 

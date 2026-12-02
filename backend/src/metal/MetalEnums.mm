@@ -391,21 +391,21 @@ MTLCullMode toMtlCullMode(const CullMode mode) {
   return MTLCullModeNone;
 }
 
-MTLColorWriteMask toMtlColorWriteMask(const uint8_t channels) {
+MTLColorWriteMask toMtlColorWriteMask(const ColorWriteMask channels) {
   MTLColorWriteMask mask = MTLColorWriteMaskNone;
-  if ((channels & 0x1u) != 0) mask |= MTLColorWriteMaskRed;
-  if ((channels & 0x2u) != 0) mask |= MTLColorWriteMaskGreen;
-  if ((channels & 0x4u) != 0) mask |= MTLColorWriteMaskBlue;
-  if ((channels & 0x8u) != 0) mask |= MTLColorWriteMaskAlpha;
-  // ## Zero writes nothing, which is what the renderer asks for by name
+  if (hasColorChannel(channels, ColorWriteMask::Red)) mask |= MTLColorWriteMaskRed;
+  if (hasColorChannel(channels, ColorWriteMask::Green)) mask |= MTLColorWriteMaskGreen;
+  if (hasColorChannel(channels, ColorWriteMask::Blue)) mask |= MTLColorWriteMaskBlue;
+  if (hasColorChannel(channels, ColorWriteMask::Alpha)) mask |= MTLColorWriteMaskAlpha;
+  // ## `None` writes nothing, and the type is what says so
   //
-  // This used to answer red, on the argument that a zero mask was a caller leaving the field alone and that a pipeline
-  // which draws nothing is the worse failure. Both halves are wrong. The RHI's `ColorTargetState::writeMask` defaults to
-  // 0xFF, so an untouched field never arrives here as zero; a zero is an explicit request, and the one caller that makes
-  // it is the canvas's stencil accumulation pass, which must not write colour. Answering red made that pass paint the
-  // **red channel of the fan it was rasterising**: invisible for a stroke's union of quads, and a red wash over every
-  // border rectangle once `Canvas::drawRoundRect` began drawing its stroke as one ring, whose outer contour covers the
-  // whole shape. Vulkan has always mapped zero to no components, so this also makes the two backends agree.
+  // This used to answer red for a mask of zero, on the argument that zero meant "the caller left the field
+  // alone" and that a pipeline which draws nothing is the worse failure. Both halves were wrong: an unset
+  // mask has a value of its own (`ColorWriteMask::All`), so a zero was always an explicit request, and the
+  // one caller that makes it is the canvas's stencil accumulation pass, whose whole purpose is to write the
+  // stencil and no colour. Answering red made that pass paint the **red channel of the fan it was
+  // rasterising**: invisible for a stroke's union of quads, and a red wash over every border rectangle once
+  // `Canvas::drawRoundRect` began drawing its stroke as one ring, whose outer contour covers the whole shape.
   return mask;
 }
 

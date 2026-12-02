@@ -2475,13 +2475,6 @@ Result GLDevice::createRenderPipeline(const RenderPipelineDescriptor& descriptor
   for (uint32_t index = 0; index < descriptor.colorTargetCount; ++index) {
     pipeline.colorTargets[index] = descriptor.colorTargets[index];
   }
-  for (uint32_t index = 0; index < 4; ++index) {
-    pipeline.colorWriteMask[index] =
-      index < descriptor.colorTargetCount ? (descriptor.colorTargets[index].writeMask & 0x1) != 0 : true;
-    if (index < descriptor.colorTargetCount) {
-      pipeline.colorWriteMask[index] = true; // resolved per channel at bind time instead
-    }
-  }
   if (descriptor.label != nullptr) {
     pipeline.label = descriptor.label;
   }

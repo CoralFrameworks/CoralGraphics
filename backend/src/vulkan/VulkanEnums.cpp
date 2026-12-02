@@ -547,12 +547,12 @@ VkDescriptorType toVkDescriptorType(const BindingType type) noexcept {
   return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 }
 
-VkColorComponentFlags toVkColorWriteMask(const uint8_t mask) noexcept {
+VkColorComponentFlags toVkColorWriteMask(const ColorWriteMask mask) noexcept {
   VkColorComponentFlags flags = 0;
-  if ((mask & 0x01u) != 0) flags |= VK_COLOR_COMPONENT_R_BIT;
-  if ((mask & 0x02u) != 0) flags |= VK_COLOR_COMPONENT_G_BIT;
-  if ((mask & 0x04u) != 0) flags |= VK_COLOR_COMPONENT_B_BIT;
-  if ((mask & 0x08u) != 0) flags |= VK_COLOR_COMPONENT_A_BIT;
+  if (hasColorChannel(mask, ColorWriteMask::Red)) flags |= VK_COLOR_COMPONENT_R_BIT;
+  if (hasColorChannel(mask, ColorWriteMask::Green)) flags |= VK_COLOR_COMPONENT_G_BIT;
+  if (hasColorChannel(mask, ColorWriteMask::Blue)) flags |= VK_COLOR_COMPONENT_B_BIT;
+  if (hasColorChannel(mask, ColorWriteMask::Alpha)) flags |= VK_COLOR_COMPONENT_A_BIT;
   return flags;
 }
 

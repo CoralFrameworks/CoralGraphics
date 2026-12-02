@@ -2324,6 +2324,55 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
   }
 }
 
+TEST(GpuSurface, AWideStrokedBorderLeavesItsInteriorAlone) {
+  // ## A border wider than the coverage-field limit takes the stencil route, and that route must not paint
+  //
+  // `drawRoundRect` draws a stroke as one ring, so a border this wide rasterises the *ring's* outer contour
+  // as a stencil fan: a fan that covers the whole box, not the border band the way the old stroker's union
+  // of quads did. The accumulation pass writes stencil and no colour, and it asks for that with
+  // `ColorWriteMask::None` -- which the Metal backend used to answer as *write red*. The result was a red
+  // wash over the interior of every wide-enough control: (62,38,46) instead of (35,38,46) in the gallery's
+  // dark theme, and (205,255,255) instead of white in the light one.
+  //
+  // Both routes are covered here because they are different pipelines: a narrow border stays in the
+  // coverage-field atlas, a wide one goes through the stencil. The interior colour is what says whether the
+  // pass that must not write colour did.
+  constexpr uint32_t kFill = 0xFF23262Eu;      // (35,38,46)
+  const auto render = [](const int width) {
+    constexpr int kHeight = 120;
+    auto surface = graphics::gpu::Surface::make(width, kHeight);
+    if (surface == nullptr) return graphics::Bitmap {};
+    graphics::Canvas* canvas = surface->beginFrame();
+    if (canvas == nullptr) return graphics::Bitmap {};
+    canvas->clear(graphics::Color::MakeRGBA8(0, 0, 0, 255));
+    const graphics::Rect box = graphics::Rect::MakeLTRB(20.0f, 20.0f,
+      static_cast<float>(width) - 20.0f, kHeight - 20.0f);
+    graphics::Paint fill;
+    fill.color = graphics::Color::MakeRGBA8(35, 38, 46, 255);
+    canvas->drawRoundRect(graphics::RoundRect::MakeRectRadius(box, 8.0f), fill);
+    graphics::Paint border;
+    border.color = graphics::Color::MakeRGBA8(62, 67, 78, 255);
+    border.style = graphics::Paint::Style::kStroke;
+    border.strokeWidth = 1.0f;
+    canvas->drawRoundRect(graphics::RoundRect::MakeRectRadius(box, 8.0f), border);
+    if (!surface->submit()) return graphics::Bitmap {};
+    return surface->snapshot();
+  };
+
+  // 400 wide: under the 1024-texel coverage-field limit, so this is the atlas route.
+  const graphics::Bitmap narrow = render(400);
+  ASSERT_FALSE(narrow.isEmpty());
+  EXPECT_EQ(pixelAt(narrow, 200, 60), kFill) << "a narrow border's interior changed";
+
+  // 1400 wide: over the limit, so this is the stencil route whose accumulation pass is the one that must
+  // write no colour.
+  const graphics::Bitmap wide = render(1400);
+  ASSERT_FALSE(wide.isEmpty());
+  EXPECT_EQ(pixelAt(wide, 700, 60), kFill) << "a wide border's interior changed";
+  // And the border itself is still drawn, so "the interior is untouched" cannot mean "nothing was drawn".
+  EXPECT_NE(pixelAt(wide, 700, 20), 0xFF000000u) << "the wide border painted nothing at all";
+}
+
 TEST(GpuSurface, ALayersCompositeDoesNotEraseItsNeighbours) {
   // ## The corpus defect reduced to two rectangles and one layer
   //
