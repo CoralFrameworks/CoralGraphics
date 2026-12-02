@@ -17,6 +17,8 @@
 #include <gpu/WindowSurface.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 
 #include <gpu/Recorder.h>
 
@@ -50,6 +52,45 @@ struct WindowSurface::Impl {
   backend::SwapchainHandle swapchain = backend::SwapchainHandle::invalid();
   backend::SemaphoreHandle acquireSemaphore = backend::SemaphoreHandle::invalid();
   backend::SemaphoreHandle renderFinishedSemaphore = backend::SemaphoreHandle::invalid();
+
+  /**
+   * The last frame's **UI** submit, kept apart from the presentation blit that follows it.
+   *
+   * The context reports the stages of whichever submit finished last, and the blit is always last -- so
+   * asking the surface for "the frame's stages" without this reported the blit and hid the interface,
+   * which is the stage table's whole subject. `lastFrameStages()` returns these; the blit keeps its own
+   * pair for `CORAL_PRESENT_DEBUG`.
+   */
+  FrameStages uiStages {};
+  FrameStages blitStages {};
+  /** The UI pass's own device time, for the same reason `uiStages` exists. */
+  double uiGpuMilliseconds = 0.0;
+
+  void resetFrameStages() noexcept {
+    uiStages = FrameStages {};
+    blitStages = FrameStages {};
+    uiGpuMilliseconds = 0.0;
+  }
+
+  /** Records the UI submit's stages. Called immediately after it, before the blit overwrites them. */
+  void noteUiStages() noexcept {
+    if (context == nullptr) return;
+    uiStages = context->lastFrameStages();
+    uiGpuMilliseconds = context->lastFrameGpuMilliseconds();
+  }
+
+  /** Records the blit's stages, and prints the frame's split when `CORAL_PRESENT_DEBUG` asks for it. */
+  void noteBlitAndReport() noexcept {
+    if (context != nullptr) blitStages = context->lastFrameStages();
+    if (std::getenv("CORAL_PRESENT_DEBUG") == nullptr) return;
+    std::fprintf(stderr,
+      "[present] ui: fields=%.2f placeImages=%.2f precompile=%.2f targets=%.2f arena=%.2f "
+      "record=%.2f execute=%.2f total=%.2f | blit: record=%.2f execute=%.2f total=%.2f\n",
+      uiStages.fields, uiStages.placeImages, uiStages.precompile, uiStages.targets, uiStages.arena,
+      uiStages.record, uiStages.execute, uiStages.total,
+      blitStages.record, blitStages.execute, blitStages.total);
+    std::fflush(stderr);
+  }
 
   /** The window target: its colour attachment is the swapchain image, named by the default-framebuffer view. */
   std::vector<RenderTarget> targets;
@@ -398,12 +439,14 @@ bool WindowSurface::sharedWithGroup() const noexcept { return mImpl != nullptr &
 
 FrameStages WindowSurface::lastFrameStages() const {
   if (mImpl == nullptr || mImpl->context == nullptr) return FrameStages {};
-  return mImpl->context->lastFrameStages();
+  // The **UI** submit, not the presentation blit that follows it: the blit's submit is the last one the
+  // context sees, and reporting it made this accessor describe a copy rather than the interface.
+  return mImpl->uiStages;
 }
 
 double WindowSurface::lastFrameGpuMilliseconds() const {
   if (mImpl == nullptr || mImpl->context == nullptr) return 0.0;
-  return mImpl->context->lastFrameGpuMilliseconds();
+  return mImpl->uiGpuMilliseconds;
 }
 
 uint64_t WindowSurface::residentBytes() const {
@@ -688,6 +731,7 @@ bool WindowSurface::present() {
   // the swapchain image -- `coral::RenderTarget::adoptWindow` -- and there is nothing to submit: the pass already ran, so
   // submitting an empty recording here would clear the picture the chain just drew. Hence the emptiness test rather than a
   // flag: an empty recording means "somebody else drew this frame".
+  mImpl->resetFrameStages();
   if (mImpl->recording != nullptr && !mImpl->recording->isEmpty()) {
     mImpl->context->selectFrameSlot(mImpl->activeTarget);
     const std::vector<Bitmap> images = recordedImages(mImpl->recording.get());
@@ -700,11 +744,14 @@ bool WindowSurface::present() {
       mImpl->diagnostics = "the frame could not be rendered into the window";
       return false;
     }
+    mImpl->noteUiStages();
     mImpl->retainedImages = images;
     mImpl->retainedValid = true;
     if (!blitToSwapchain(false)) return false;
+    mImpl->noteBlitAndReport();
   } else {
     if (!blitToSwapchain(true)) return false;
+    mImpl->noteBlitAndReport();
   }
   mImpl->canvas.reset();
   mImpl->frameOpen = false;
@@ -759,7 +806,9 @@ bool WindowSurface::presentRetained() {
   mImpl->target = mImpl->uiTarget;
 
   // The UI target already holds the picture; only the swapchain image has to be refreshed.
+  mImpl->resetFrameStages();
   if (!blitToSwapchain(true)) return false;
+  mImpl->noteBlitAndReport();
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
     mImpl->renderFinishedSemaphore);
   if (!backend::isSuccess(presented)) {
@@ -964,6 +1013,7 @@ bool WindowSurface::presentRecordingsImpl(const std::vector<const DrawList*>& li
       mImpl->diagnostics = "the recorded UI frame could not be rendered";
       return false;
     }
+    mImpl->noteUiStages();
     ++submits;
     first = false;
   }
@@ -974,6 +1024,7 @@ bool WindowSurface::presentRecordingsImpl(const std::vector<const DrawList*>& li
   mImpl->retainedImages.clear();
   mImpl->retainedValid = false;
   if (!blitToSwapchain(false)) return false;
+  mImpl->noteBlitAndReport();
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
     mImpl->renderFinishedSemaphore);
   if (!backend::isSuccess(presented)) {
@@ -1003,10 +1054,12 @@ bool WindowSurface::presentDamage(const Rect& damage) {
     mImpl->diagnostics = "the damaged frame could not be rendered";
     return false;
   }
+  mImpl->noteUiStages();
   mImpl->retainedValid = false;
   mImpl->canvas.reset();
   mImpl->frameOpen = false;
   if (!blitToSwapchain(false)) return false;
+  mImpl->noteBlitAndReport();
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
     mImpl->renderFinishedSemaphore);
   if (!backend::isSuccess(presented)) {

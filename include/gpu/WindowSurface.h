@@ -246,11 +246,18 @@ class WindowSurface final {
   [[nodiscard]] bool sharedWithGroup() const noexcept;
 
   /**
-   * Where the last presented frame's time went, in milliseconds.
+   * Where the last presented frame's **UI pass** went, in milliseconds.
    *
    * The breakdown is the renderer's own, and it is what turns "26 fps" into an answerable question: `precompile` and `record`
    * are CPU, `execute` is the driver's work for the frame, and `fields` is coverage-field generation. A frame rate that stays
    * flat when the window is resized is CPU in one of the first two; one that scales with pixels is `execute` or `fields`.
+   *
+   * The **presentation blit** is not included. It is a second submission on the same queue -- the UI pass renders into the
+   * persistent target and the blit copies that into the drawable -- and the context reports whichever submission finished
+   * last, which is always the blit. Reporting that here described a copy rather than the interface. Set
+   * `CORAL_PRESENT_DEBUG=1` to have both printed, one line per present.
+   *
+   * Zero for a retained replay, which presents the previous frame's target without submitting a UI pass.
    */
   [[nodiscard]] FrameStages lastFrameStages() const;
 
