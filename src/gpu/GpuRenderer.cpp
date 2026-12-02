@@ -2947,6 +2947,14 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
     }
     ++generated;
     area += static_cast<uint64_t>(request.width) * static_cast<uint64_t>(request.height);
+    if (std::getenv("CORAL_TRACE_FIELDS") != nullptr) {
+      // Which fields the frame had to re-rasterise, and how big they are. The count alone says the stage is
+      // not free; the boxes say whether that is one big shape or a handful of small ones, which is the
+      // difference between "cull it" and "it is the scrollbar".
+      std::fprintf(stderr, "[fields] refill field=%u box=(%d,%d %dx%d) area=%llu\n", field,
+        request.originX, request.originY, request.width, request.height,
+        static_cast<unsigned long long>(static_cast<uint64_t>(request.width) * request.height));
+    }
 
     // A band is a whole number of rows and the last one takes the remainder, so the ranges tile [0, height) exactly.
     const uint64_t fieldArea = static_cast<uint64_t>(request.width) * static_cast<uint64_t>(request.height);
