@@ -767,7 +767,6 @@ Result VulkanDevice::buildRenderPipeline(const RenderPipelineDescriptor& descrip
     attachment.dstAlphaBlendFactor = toVkBlendFactor(target.blend.alpha.dstFactor);
     attachment.alphaBlendOp = toVkBlendOp(target.blend.alpha.operation);
     attachment.colorWriteMask = toVkColorWriteMask(target.writeMask);
-    if (attachment.colorWriteMask == 0) attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
   }
 
   VkPipelineColorBlendStateCreateInfo blend{};

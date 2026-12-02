@@ -78,6 +78,15 @@ struct ExternalImage {
    */
   bool premultiplied = false;
 
+  /**
+   * Whether the texture's row 0 is the bottom of the picture.
+   *
+   * OpenGL render targets store row 0 at the bottom, while every other backend in this layer stores
+   * it at the top. A consumer that presents a GL target through a top-left image shader sets this so
+   * the draw samples the texture right way up; it changes texture coordinates only, never geometry.
+   */
+  bool bottomUp = false;
+
   [[nodiscard]] bool isValid() const noexcept {
     return (texture.valid() || view.valid()) && width > 0 && height > 0 &&
       format != backend::PixelFormat::Undefined;

@@ -1377,6 +1377,12 @@ public:
     command.texCoords[1] = Point { 1.0f, 0.0f };
     command.texCoords[2] = Point { 1.0f, 1.0f };
     command.texCoords[3] = Point { 0.0f, 1.0f };
+    if (image.bottomUp) {
+      command.texCoords[0].y = 1.0f;
+      command.texCoords[1].y = 1.0f;
+      command.texCoords[2].y = 0.0f;
+      command.texCoords[3].y = 0.0f;
+    }
     command.clipRect = mDeviceClip;
     command.clipMask = mActiveMask;
     command.layer = mDrawLayer;
@@ -1746,6 +1752,5 @@ void releaseRecordedImages(const gpu::DrawList* list) {
 }
 
 } // namespace graphics
-
 
 
