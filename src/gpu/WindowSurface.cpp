@@ -634,6 +634,11 @@ bool WindowSurface::blitToSwapchain(bool waitAcquire) {
     image.height = mImpl->uiTarget.height;
     image.format = mImpl->uiTarget.format;
     image.premultiplied = true;
+    // An OpenGL target stores row 0 at the bottom; the blit's image shader is top-left. Flip the
+    // texture coordinates rather than the destination: the image vertex path reduces the four
+    // destination corners to their bounding box, so a flipped destination has no orientation.
+    image.bottomUp = mImpl->device != nullptr &&
+      mImpl->device->getInfo().backend == backend::Backend::OpenGL;
 
     gpu::Recorder recorder(static_cast<int>(mImpl->width), static_cast<int>(mImpl->height),
       mImpl->context.get());
@@ -1185,6 +1190,3 @@ bool WindowSurface::readback(Bitmap* out) {
 }
 
 } // namespace graphics::gpu
-
-
-
