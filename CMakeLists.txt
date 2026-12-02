@@ -611,6 +611,12 @@ if (UNIX AND NOT APPLE)
   if (X11_FOUND)
     target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:X11::X11>)
     target_compile_definitions(${TARGET} PRIVATE CORAL_HAVE_X11=1)
+    # Xrandr is the fallback refresh clock when PresentNotifyMSC is unavailable (some NVIDIA/Xorg
+    # combinations, and servers without libXpresent). Optional so a minimal X11 build still configures.
+    if (TARGET X11::Xrandr)
+      target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:X11::Xrandr>)
+      target_compile_definitions(${TARGET} PRIVATE CORAL_HAVE_XRANDR=1)
+    endif ()
   endif ()
   target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
   # Fontconfig's FC_RGBA tells the FreeType LCD path whether the panel is RGB or BGR. Optional: a

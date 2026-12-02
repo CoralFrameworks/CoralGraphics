@@ -20,6 +20,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -537,6 +538,9 @@ class WindowsVBlankSource final : public VBlankSource {
 
 #if defined(CORAL_HAVE_X11)
 #include <X11/Xlib.h>
+#if defined(CORAL_HAVE_XRANDR)
+#include <X11/extensions/Xrandr.h>
+#endif
 #endif
 
 namespace {
@@ -1055,6 +1059,109 @@ class X11VBlankSource final : public VBlankSource {
   bool mPending = false;
 };
 
+#if defined(CORAL_HAVE_XRANDR)
+/**
+ * Refresh rate of the primary active output.
+ *
+ * XRandR reports a mode's timing in the X server's modeline units, so the vertical refresh is
+ * `dotClock / (hTotal * vTotal)`. The primary output is the one the desktop uses for most windows;
+ * falling back to the first active output covers a server that has no primary set.
+ */
+double queryXrandrRefresh(Display* display) {
+  if (display == nullptr) return 0.0;
+  const Window root = DefaultRootWindow(display);
+  XRRScreenResources* resources = XRRGetScreenResourcesCurrent(display, root);
+  if (resources == nullptr) return 0.0;
+  double best = 0.0;
+  const auto consider = [&](const RROutput output) {
+    XRROutputInfo* outputInfo = XRRGetOutputInfo(display, resources, output);
+    if (outputInfo == nullptr) return;
+    if (outputInfo->crtc != None) {
+      XRRCrtcInfo* crtc = XRRGetCrtcInfo(display, resources, outputInfo->crtc);
+      if (crtc != nullptr) {
+        for (int index = 0; index < resources->nmode; ++index) {
+          const XRRModeInfo& mode = resources->modes[index];
+          if (mode.id != crtc->mode || mode.hTotal <= 0 || mode.vTotal <= 0 ||
+              mode.dotClock == 0) {
+            continue;
+          }
+          const double hertz = static_cast<double>(mode.dotClock) /
+            (static_cast<double>(mode.hTotal) * static_cast<double>(mode.vTotal));
+          if (hertz > best) best = hertz;
+        }
+        XRRFreeCrtcInfo(crtc);
+      }
+    }
+    XRRFreeOutputInfo(outputInfo);
+  };
+  const RROutput primary = XRRGetOutputPrimary(display, root);
+  if (primary != None) consider(primary);
+  if (best <= 0.0) {
+    for (int index = 0; index < resources->noutput; ++index) {
+      consider(resources->outputs[index]);
+    }
+  }
+  XRRFreeScreenResources(resources);
+  return best;
+}
+#endif // CORAL_HAVE_XRANDR
+
+/**
+ * A software vblank source for servers where PresentNotifyMSC is unavailable.
+ *
+ * The source is polled, not event-driven: `waitForVBlank` sleeps to the next refresh boundary and
+ * `refresh` reports the XRandR rate. Without this, the clock has no display interval to learn from
+ * and `PresentFrameClock` settles on the application's own present rate -- hundreds of hertz on a
+ * 60 Hz desktop -- which makes a high-DPI fullscreen demo fight the compositor for no benefit.
+ *
+ * A 60 Hz default covers a server that cannot answer XRandR. `CORAL_UI_REFRESH_HZ` is an explicit
+ * override for a non-60 Hz display on such a server.
+ */
+class X11RefreshVBlankSource final : public VBlankSource {
+ public:
+  static std::unique_ptr<X11RefreshVBlankSource> create(Display* display) {
+    double hertz = 0.0;
+#if defined(CORAL_HAVE_XRANDR)
+    hertz = queryXrandrRefresh(display);
+#endif
+    if (const char* override = std::getenv("CORAL_UI_REFRESH_HZ"); override != nullptr) {
+      const double requested = std::strtod(override, nullptr);
+      if (requested > 1.0 && requested <= 1000.0) hertz = requested;
+    }
+    if (!(hertz > 1.0) || hertz > 1000.0) hertz = 60.0;
+    if (display == nullptr) return nullptr;
+    return std::unique_ptr<X11RefreshVBlankSource>(new X11RefreshVBlankSource(1.0 / hertz));
+  }
+
+  bool waitForVBlank() override {
+    const auto now = std::chrono::steady_clock::now();
+    const auto interval = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+      std::chrono::duration<double>(mInterval));
+    if (mNext <= now) mNext = now + interval;
+    std::this_thread::sleep_until(mNext);
+    mNext += interval;
+    return true;
+  }
+
+  RefreshInfo refresh() const override {
+    RefreshInfo info;
+    info.valid = true;
+    info.hertz = 1.0 / mInterval;
+    info.phaseSeconds = 0.0;
+    info.variable = false;
+    return info;
+  }
+
+  [[nodiscard]] bool isEventDriven() const noexcept override { return false; }
+
+ private:
+  explicit X11RefreshVBlankSource(const double interval) noexcept
+      : mInterval(interval), mNext(std::chrono::steady_clock::now()) {}
+
+  double mInterval = 1.0 / 60.0;
+  std::chrono::steady_clock::time_point mNext;
+};
+
 #endif // CORAL_HAVE_X11
 
 #endif // _WIN32 / __linux__
@@ -1090,11 +1197,18 @@ std::unique_ptr<VBlankSource> makePlatformVBlankSource(const NativeDisplay& nati
     }
   }
 #if defined(CORAL_HAVE_X11)
-  if (waitForDisplay && native.kind == NativeDisplayKind::X11 && native.display != nullptr &&
-      native.surface != nullptr) {
-    if (std::unique_ptr<X11VBlankSource> x11 = X11VBlankSource::create(native.display, native.surface);
-        x11 != nullptr) {
-      return x11;
+  if (native.kind == NativeDisplayKind::X11 && native.display != nullptr) {
+    if (waitForDisplay && native.surface != nullptr) {
+      if (std::unique_ptr<X11VBlankSource> x11 =
+            X11VBlankSource::create(native.display, native.surface);
+          x11 != nullptr) {
+        return x11;
+      }
+    }
+    if (std::unique_ptr<X11RefreshVBlankSource> refresh =
+          X11RefreshVBlankSource::create(static_cast<Display*>(native.display));
+        refresh != nullptr) {
+      return refresh;
     }
   }
 #endif
