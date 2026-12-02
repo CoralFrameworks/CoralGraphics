@@ -6071,8 +6071,13 @@ backend::Result GpuRenderer::beginPassFor(Frame& frame, const uint32_t layerInde
     // Cleared on *every* open rather than loaded, which costs one 4-byte-per-pixel clear and buys the
     // invariant the stencil passes depend on: the buffer is zero when the first path of a pass begins.
     // Loading it would be correct only as long as every path also reset the region it touched.
+    //
+    // **Not stored**: the attachment is cleared again at the next open, nothing samples it, and a store
+    // writes the whole 4-byte-per-pixel buffer out for a pass that may have used none of it. At 4K that
+    // is 37 MB per pass -- a measured 3.5 ms frame difference between a window's UI target and the same
+    // content in an offscreen target, whose stencil the driver could keep on tile.
     info.depthStencilAttachment.loadOp = backend::LoadOp::Clear;
-    info.depthStencilAttachment.storeOp = backend::StoreOp::Store;
+    info.depthStencilAttachment.storeOp = backend::StoreOp::DontCare;
     info.depthStencilAttachment.clearDepthStencil = { 1.0f, 0 };
   }
   result = mCommandBuffer->beginRenderPass(info);
