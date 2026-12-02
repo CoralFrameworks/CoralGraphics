@@ -2950,10 +2950,69 @@ backend::Result GpuRenderer::resolveCoverageFields(Frame& frame) {
     if (std::getenv("CORAL_TRACE_FIELDS") != nullptr) {
       // Which fields the frame had to re-rasterise, and how big they are. The count alone says the stage is
       // not free; the boxes say whether that is one big shape or a handful of small ones, which is the
-      // difference between "cull it" and "it is the scrollbar".
-      std::fprintf(stderr, "[fields] refill field=%u box=(%d,%d %dx%d) area=%llu\n", field,
-        request.originX, request.originY, request.width, request.height,
-        static_cast<unsigned long long>(static_cast<uint64_t>(request.width) * request.height));
+      // difference between "cull it" and "it is the scrollbar". The naming command and the field's first
+      // relative point are what identify *which* shape it is, and whether its geometry or only its origin
+      // moved.
+      const DrawList::Command* naming = nullptr;
+      for (const DrawList::Command& candidate: list.commands) {
+        if (candidate.state.coverageField == field) {
+          naming = &candidate;
+          break;
+        }
+      }
+      uint32_t points = 0;
+      for (uint32_t contourIndex = request.firstContour;
+           contourIndex < request.firstContour + request.contourCount &&
+           contourIndex < list.contours.size(); ++contourIndex) {
+        points += list.contours[contourIndex].pointCount;
+      }
+      float firstX = 0.0f;
+      float firstY = 0.0f;
+      if (request.contourCount > 0 && request.firstContour < list.contours.size()) {
+        const DrawList::Contour& first = list.contours[request.firstContour];
+        if (first.firstPoint < list.points.size()) {
+          firstX = list.points[first.firstPoint].x - static_cast<float>(request.originX);
+          firstY = list.points[first.firstPoint].y - static_cast<float>(request.originY);
+        }
+      }
+      std::fprintf(stderr,
+        "[fields] refill field=%u box=(%d,%d %dx%d) area=%llu contours=%u points=%u first=(%.2f,%.2f)",
+        field, request.originX, request.originY, request.width, request.height,
+        static_cast<unsigned long long>(static_cast<uint64_t>(request.width) * request.height),
+        request.contourCount, points, static_cast<double>(firstX), static_cast<double>(firstY));
+      if (naming != nullptr) {
+        std::fprintf(stderr, " cmd={layer=%u kind=%u rgba=%.2f/%.2f/%.2f/%.2f quad=(%.1f,%.1f,%.1f,%.1f)}",
+          naming->layer, static_cast<unsigned>(naming->kind),
+          static_cast<double>(naming->state.red), static_cast<double>(naming->state.green),
+          static_cast<double>(naming->state.blue), static_cast<double>(naming->state.alpha),
+          static_cast<double>(naming->geometry[0].getLeft()), static_cast<double>(naming->geometry[0].getTop()),
+          static_cast<double>(naming->geometry[0].getRight()), static_cast<double>(naming->geometry[0].getBottom()));
+      } else {
+        std::fprintf(stderr, " cmd={none}");
+      }
+      std::fprintf(stderr, "\n");
+      if (std::getenv("CORAL_TRACE_FIELDS") != nullptr && request.contourCount > 1) {
+        // The contour layout, because a field with forty four-point contours is a different construct from
+        // one round outline and the box alone cannot tell them apart.
+        for (uint32_t offset = 0; offset < std::min<uint32_t>(request.contourCount, 8u); ++offset) {
+          const uint32_t contourIndex = request.firstContour + offset;
+          if (contourIndex >= list.contours.size()) break;
+          const DrawList::Contour& contour = list.contours[contourIndex];
+          const uint32_t pointEnd = std::min<uint32_t>(contour.firstPoint + contour.pointCount,
+            static_cast<uint32_t>(list.points.size()));
+          float left = 1e9f, top = 1e9f, right = -1e9f, bottom = -1e9f;
+          for (uint32_t pointIndex = contour.firstPoint; pointIndex < pointEnd; ++pointIndex) {
+            const Point& point = list.points[pointIndex];
+            left = std::min(left, point.x); right = std::max(right, point.x);
+            top = std::min(top, point.y); bottom = std::max(bottom, point.y);
+          }
+          std::fprintf(stderr, "    contour[%u] points=%u rel=(%.2f,%.2f)-(%.2f,%.2f)\n", offset,
+            contour.pointCount, static_cast<double>(left - static_cast<float>(request.originX)),
+            static_cast<double>(top - static_cast<float>(request.originY)),
+            static_cast<double>(right - static_cast<float>(request.originX)),
+            static_cast<double>(bottom - static_cast<float>(request.originY)));
+        }
+      }
     }
 
     // A band is a whole number of rows and the last one takes the remainder, so the ranges tile [0, height) exactly.
