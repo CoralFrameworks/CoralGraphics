@@ -2189,7 +2189,26 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
     graphics::Bitmap pixels;
     uint32_t sizedLayers = 0;
   };
-  const auto render = [&](const float layerShift, const float contentShift) {
+  // The mask a rounded-corner layer composites with: a soft-edged disc the size of the layer, which is
+  // what makes an offset in the mask mapping visible -- a hard edge would land between pixels and hide it.
+  const auto makeMask = []() {
+    constexpr int kExtent = 56;
+    graphics::Bitmap mask = graphics::Bitmap::allocate(kExtent, kExtent);
+    graphics::Pixmap pixels = mask.lockPixels();
+    for (int y = 0; y < kExtent; ++y) {
+      for (int x = 0; x < kExtent; ++x) {
+        const float dx = static_cast<float>(x) + 0.5f - kExtent * 0.5f;
+        const float dy = static_cast<float>(y) + 0.5f - kExtent * 0.5f;
+        const float distance = kExtent * 0.5f - std::sqrt(dx * dx + dy * dy);
+        const uint8_t coverage = static_cast<uint8_t>(
+          std::clamp(distance + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
+        pixels.setPixelARGB32(x, y, (static_cast<uint32_t>(coverage) << 24) | 0x00FFFFFFu);
+      }
+    }
+    return mask;
+  };
+
+  const auto render = [&](const float layerShift, const float contentShift, const bool masked) {
     Rendered rendered;
     auto surface = graphics::gpu::Surface::make(kSize, kSize);
     if (surface == nullptr) return rendered;
@@ -2197,8 +2216,8 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
     if (canvas == nullptr) return rendered;
     canvas->clear(graphics::Color::MakeRGBA8(0, 0, 0, 255));
 
-    // A top-level, childless, unmasked layer whose bounds are a sub-rectangle of the target: the shape the sizing
-    // plan accepts. The path inside it is antialiased, which is what routes it through a coverage field.
+    // A top-level, childless layer whose bounds are a sub-rectangle of the target: the shape the sizing plan
+    // accepts. The path inside it is antialiased, which is what routes it through a coverage field.
     canvas->saveLayer(graphics::Rect::MakeLTRB(20.0f + layerShift, 16.0f + layerShift,
             76.0f + layerShift, 72.0f + layerShift), graphics::Paint {});
     graphics::Path path;
@@ -2211,6 +2230,7 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
     graphics::Paint paint;
     paint.color = graphics::Color::MakeRGBA8(230, 120, 40, 255);
     canvas->drawPath(path, paint);
+    if (masked) canvas->maskLayer(makeMask(), graphics::MaskMode::kAlpha, true);
     canvas->restore();
 
     if (!surface->submit()) return rendered;
@@ -2231,24 +2251,40 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
   struct Case {
     float layerShift;
     float contentShift;
+    bool masked;
     uint32_t expectedSized;
+    /**
+     * How many pixels may differ, and why it is not zero.
+     *
+     * A layer's target is snapped out to whole pixels, so a layer whose bounds sit on a half pixel composites
+     * one extra row/column of its own antialiased edge rather than having that edge clipped by a fractional
+     * quad -- a sub-pixel difference at the layer's boundary, not a shifted picture. The masked half-pixel
+     * case has a second source: a local mask is sampled **nearest**, and a half-pixel mask offset puts every
+     * fragment centre exactly on a mask-texel boundary, where the two paths' coordinates can round to
+     * different texels. Both are bounded to a handful of edge pixels; a mapping error would move thousands.
+     */
+    int allowedDifferences;
     const char* name;
   };
   const Case cases[] = {
-    { 0.0f, 0.0f, 1u, "whole-pixel layer and path" },
-    { 0.0f, 0.25f, 1u, "whole-pixel layer, fractional path" },
-    { 0.0f, 0.5f, 1u, "whole-pixel layer, half-pixel path" },
-    { 0.25f, 0.0f, 1u, "quarter-pixel layer" },
-    { 0.5f, 0.0f, 1u, "half-pixel layer" },
-    { 0.25f, 0.25f, 1u, "quarter-pixel layer and path" },
+    { 0.0f, 0.0f, false, 1u, 0, "whole-pixel layer and path" },
+    { 0.0f, 0.25f, false, 1u, 0, "whole-pixel layer, fractional path" },
+    { 0.0f, 0.5f, false, 1u, 0, "whole-pixel layer, half-pixel path" },
+    { 0.25f, 0.0f, false, 1u, 0, "quarter-pixel layer" },
+    { 0.5f, 0.0f, false, 1u, 0, "half-pixel layer" },
+    { 0.5f, 0.25f, false, 1u, 0, "half-pixel layer, fractional path" },
+    { 0.25f, 0.25f, false, 1u, 0, "quarter-pixel layer and path" },
+    { 0.0f, 0.0f, true, 1u, 0, "masked whole-pixel layer" },
+    { 0.25f, 0.0f, true, 1u, 0, "masked quarter-pixel layer" },
+    { 0.5f, 0.25f, true, 1u, 8, "masked half-pixel layer and fractional path" },
   };
   for (const Case& entry: cases) {
     SCOPED_TRACE(entry.name);
 
     setSwitch(nullptr);
-    const Rendered sized = render(entry.layerShift, entry.contentShift);
+    const Rendered sized = render(entry.layerShift, entry.contentShift, entry.masked);
     setSwitch("1");
-    const Rendered unsized = render(entry.layerShift, entry.contentShift);
+    const Rendered unsized = render(entry.layerShift, entry.contentShift, entry.masked);
     // Restored before any assertion, so a failure below cannot leak the switch into the rest of the suite.
     setSwitch(nullptr);
 
@@ -2259,24 +2295,32 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
     EXPECT_EQ(unsized.sizedLayers, 0u) << "the A/B switch did not disable sizing";
 
     int differences = 0;
+    int maxChannelDelta = 0;
     int firstX = 0;
     int firstY = 0;
     for (int y = 0; y < kSize; ++y) {
       for (int x = 0; x < kSize; ++x) {
-        if (pixelAt(sized.pixels, x, y) == pixelAt(unsized.pixels, x, y)) continue;
+        const uint32_t a = pixelAt(sized.pixels, x, y);
+        const uint32_t b = pixelAt(unsized.pixels, x, y);
+        if (a == b) continue;
         if (differences == 0) {
           firstX = x;
           firstY = y;
         }
         ++differences;
+        for (int shift = 0; shift < 32; shift += 8) {
+          maxChannelDelta = std::max(maxChannelDelta,
+            std::abs(static_cast<int>((a >> shift) & 0xFFu) - static_cast<int>((b >> shift) & 0xFFu)));
+        }
       }
     }
-    std::printf("  %s: sized layers %u, differing pixels %d (first at %d,%d)\n",
-            entry.name, sized.sizedLayers, differences, firstX, firstY);
-    EXPECT_EQ(differences, 0) << "the frame differed with sizing on; first difference at ("
-                              << firstX << ", " << firstY << "): sized "
-                              << pixelAt(sized.pixels, firstX, firstY) << " against unsized "
-                              << pixelAt(unsized.pixels, firstX, firstY);
+    std::printf("  %s: sized layers %u, differing pixels %d, max channel delta %d (first at %d,%d)\n",
+            entry.name, sized.sizedLayers, differences, maxChannelDelta, firstX, firstY);
+    EXPECT_LE(differences, entry.allowedDifferences)
+            << "the frame differed with sizing on; first difference at ("
+            << firstX << ", " << firstY << "): sized "
+            << pixelAt(sized.pixels, firstX, firstY) << " against unsized "
+            << pixelAt(unsized.pixels, firstX, firstY);
   }
 }
 

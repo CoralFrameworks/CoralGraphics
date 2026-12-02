@@ -5556,20 +5556,19 @@ Rect scaleRect(const Rect& box, const Point& origin, const float scaleX, const f
 /**
  * @return the device-pixel region a sized layer's target covers.
  *
- * A layer with no mask is snapped **outward** to whole device pixels. That is what lets a layer holding a
- * coverage field be sized at all: a field holds one texel per device pixel, so the fragment that samples
- * it has to sit on a device pixel centre, and a target whose origin is fractional puts its fragments at
+ * The bounds snapped **outward** to whole device pixels. That is what lets a layer holding a coverage
+ * field be sized at all: a field holds one texel per device pixel, so the fragment that samples it has to
+ * sit on a device pixel centre, and a target whose origin is fractional puts its fragments at
  * `origin + i + 0.5` instead -- the sampler then blends two device pixels' coverage, and the picture stops
  * matching the full-target render (measured: 436 differing pixels on a 56x56 layer at a quarter-pixel
  * offset). Snapping also makes the composite a 1:1 copy rather than a resample.
  *
- * A masked layer keeps its exact bounds: its mask bitmap was rasterised over them and the composite maps
- * that bitmap across the whole target, so a target reaching past the mask would sample the mask past its
- * own edge. Such a layer is sized only when its bounds are already whole pixels, which `planSizedLayers`
- * checks.
+ * A **masked** layer is snapped too, and its mask is placed inside the snapped target rather than across
+ * the whole of it: the mask bitmap covers the bounds, which is a sub-rectangle of the target by up to a
+ * pixel on each side. `emitComposite` does that mapping; snapping a masked layer instead of refusing to
+ * size it is what makes the rounded-corner layers of a real interface eligible.
  */
 Rect sizedLayerRegion(const Layer& layer) {
-  if (layer.maskImage != Layer::kNoMaskImage) return layer.bounds;
   return Rect::MakeLTRB(std::floor(layer.bounds.getLeft()), std::floor(layer.bounds.getTop()),
     std::ceil(layer.bounds.getRight()), std::ceil(layer.bounds.getBottom()));
 }
@@ -5613,12 +5612,21 @@ std::vector<uint8_t> planSizedLayers(const DrawList& list, const std::vector<uin
       continue;
     }
     if (description.maskImage != Layer::kNoMaskImage) {
-      // A layer-local mask was rasterised over exactly this layer's bounds; a target-space mask was
-      // not, and sizing the target under it would sample the wrong sub-rectangle.
-      if (!description.maskLocal || description.maskImage >= list.images.size()) continue;
-      const Bitmap& mask = list.images[description.maskImage];
-      if (std::llround(mask.width()) != std::llround(bounds.getWidth()) ||
-          std::llround(mask.height()) != std::llround(bounds.getHeight())) {
+      // Only a **layer-local** mask can be sized. A local mask is a 0..1 description of the layer's own
+      // region -- `Canvas::maskLayer(..., alignToLayer = true)` says so, and the composite stretches it
+      // over the region whatever its pixel size -- so both the full-target and the sized composite map
+      // it the same way. A target-space mask is in device coordinates, and sizing the target under it
+      // would sample the wrong sub-rectangle.
+      //
+      // The pixel size is deliberately not compared against the bounds. Callers rasterise a local mask at
+      // whatever resolution describes the shape -- `Layer::clipMaskFor` uses `ceil` of the region, which
+      // is a pixel wider than `llround` for the fractional cards this plan is meant to accept -- and the
+      // 0..1 mapping makes all of them equivalent.
+      if (!description.maskLocal || description.maskImage >= list.images.size()) {
+        if (std::getenv("CORAL_TRACE_SIZED_LAYERS") != nullptr) {
+          std::fprintf(stderr, "[sized-layers] reject layer=%zu mask-not-local=%d maskImage=%u\n",
+            layer, description.maskLocal ? 0 : 1, description.maskImage);
+        }
         continue;
       }
     }
@@ -5665,20 +5673,6 @@ std::vector<uint8_t> planSizedLayers(const DrawList& list, const std::vector<uin
     // there), which the composite already has the numbers for; until it does, a fractional layer keeps
     // the full target. Sizing one anyway would be a picture that differs from the same frame drawn
     // without a layer, which is exactly the class of defect this plan exists to avoid.
-    const bool masked = description.maskImage != Layer::kNoMaskImage;
-    if (supported && hasCoverage && masked &&
-        (bounds.getLeft() != std::floor(bounds.getLeft()) ||
-         bounds.getTop() != std::floor(bounds.getTop()) ||
-         bounds.getRight() != std::floor(bounds.getRight()) ||
-         bounds.getBottom() != std::floor(bounds.getBottom()))) {
-      if (std::getenv("CORAL_TRACE_SIZED_LAYERS") != nullptr) {
-        std::fprintf(stderr,
-          "[sized-layers] reject layer=%zu masked fractional-bounds=(%g,%g,%g,%g) with a coverage field\n",
-          layer, static_cast<double>(bounds.getLeft()), static_cast<double>(bounds.getTop()),
-          static_cast<double>(bounds.getRight()), static_cast<double>(bounds.getBottom()));
-      }
-      supported = false;
-    }
     if (supported) sized[layer] = 1;
   }
   return sized;
@@ -6539,12 +6533,31 @@ backend::Result GpuRenderer::compositeLayer(Frame& frame, const DrawList::Comman
     // mapped onto that region. The composite's own texture coordinate is the layer's coordinate: for a
     // full-target layer that is `region / root`, and for a sized layer it is already 0..1.
     if (sizedSource) {
+      // ## The mask covers the bounds, which is a sub-rectangle of the snapped target
+      //
+      // A sized target covers the layer's bounds snapped out to whole pixels (`sizedLayerRegion`), while a
+      // local mask was rasterised over the bounds themselves. Sampling the mask across the whole target --
+      // which is what this branch used to do -- stretches it by the snap border and shifts it by the
+      // fractional part of the origin. The mapping below places it at the bounds inside the target instead,
+      // with the same `texture = offset + t * scale` form and the same y flip the full-target branch uses.
+      //
+      // With whole-pixel bounds `region` and the bounds are the same rectangle, and every term below
+      // collapses to the old `{ x, y }`/`{ w, h }`, so the integral case is unchanged rather than merely
+      // equivalent.
+      const Rect maskArea = layer.bounds;
+      const float areaWidth = std::max(maskArea.getWidth(), 0.001f);
+      const float areaHeight = std::max(maskArea.getHeight(), 0.001f);
+      maskScale[0] = mask->rect[2] * region.getWidth() / areaWidth;
+      maskOffset[0] = mask->rect[0] +
+        mask->rect[2] * (region.getLeft() - maskArea.getLeft()) / areaWidth;
       if (usesVulkanShaderSet(mDevice)) {
-        maskScale = { mask->rect[2], mask->rect[3] };
-        maskOffset = { mask->rect[0], mask->rect[1] };
+        maskScale[1] = mask->rect[3] * region.getHeight() / areaHeight;
+        maskOffset[1] = mask->rect[1] +
+          mask->rect[3] * (region.getTop() - maskArea.getTop()) / areaHeight;
       } else {
-        maskScale = { mask->rect[2], -mask->rect[3] };
-        maskOffset = { mask->rect[0], mask->rect[1] + mask->rect[3] };
+        maskScale[1] = -mask->rect[3] * region.getHeight() / areaHeight;
+        maskOffset[1] = mask->rect[1] +
+          mask->rect[3] * (region.getTop() - maskArea.getTop() + region.getHeight()) / areaHeight;
       }
     } else if (layer.maskLocal) {
       const float rootWidth = static_cast<float>(frame.root->width);
