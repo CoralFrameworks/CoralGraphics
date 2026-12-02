@@ -38,8 +38,9 @@
 //
 // ## The sampling expression, which the CPU reference mirrors exactly
 //
-// `vRectSize` is the rectangle's size in device pixels, so `vTexCoord * vRectSize` is the fragment's device position
-// within the rectangle, and `uFieldOrigin` is where the field starts in that same space. Texel `i` holds the rasterizer's
+// `vParams.zw` is the rectangle's size in device pixels, so `vTexCoord * vParams.zw` is the fragment's device position
+// within the rectangle, and `vParams.xy` is the rectangle's origin minus the field's origin, so adding the two is the
+// fragment's position relative to the field. Texel `i` holds the rasterizer's
 // coverage of the **whole** device pixel `[fieldOrigin + i, fieldOrigin + i + 1)`, so its value sits at that pixel's
 // centre and the texel-centre coordinate is simply `(device - fieldOrigin) / uFieldExtent` -- no half-texel term.
 //
@@ -62,24 +63,27 @@
 // A consequence worth stating: the field's own extent is not a uniform here at all. The fragment stage never needs to
 // know where the field ends, because the quad it draws *is* the field's lattice and every fragment outside it is clipped.
 //
+// ## Why the size arrives in `vParams` rather than in `vRectSize`
+//
+// `vRectSize` is the vertex rectangle's size, and for a **sized layer** that rectangle is not in device pixels: the
+// target holds only the layer's rectangle, so `quad.vert` is fed coordinates multiplied by `root / layer` and the
+// shared root-scale uniform divides that back out (see `scalePoint` in `GpuRenderer.cpp`). The fragment still has to
+// reason in device pixels, because the field it samples is one texel per device pixel, and a coordinate scaled by
+// `root / layer` would sample the wrong texels -- the field would appear stretched by that ratio. The device-space size
+// therefore rides in `vParams.zw`, which the coverage route leaves otherwise unused, so the position can be scaled for
+// the pass while the sampling stays in the space the field was rasterized in.
+//
 // `sampleCoverageField` in `EdgeCoverage.h` computes the same function on the CPU, term for term (with the field's own
 // extent, since it holds no texture). `EdgeCoverage.TheShaderExpressionMatchesTheReference` evaluates this expression
 // over the same grid, and `EdgeCoverage.APaddedTextureSamplesLikeTheFieldAtPixelCentres` states the paragraph above as a
 // test. If this arithmetic changes, those tests have to change with it -- which is stated here because a shader cannot
 // include the header that would enforce it.
-//
-// ## What it is not yet used by
-//
-// Nothing includes this program: the renderer still draws paths through the stencil and the coverage-image route. Wiring
-// it in is deliberately left until after the formula is verified on its own -- the safe ordering, and the
-// reason the previous attempt at this (the coverage-image route) shipped a formula nobody had checked.
 
 precision highp float;
 
 layout(location = 0) in vec2 vTexCoord;
 layout(location = 1) in vec4 vColor;
 layout(location = 2) in vec4 vParams;
-layout(location = 3) in vec2 vRectSize;
 
 layout(location = 0) out vec4 oColor;
 
@@ -111,8 +115,8 @@ layout(std140, set = 0, binding = 2) uniform FieldUniforms {
 void main() {
   // ## The fragment's device position, built from per-vertex data
   //
-  // `vTexCoord` is the quad's own {0,1}^2 coordinate and `vRectSize` is the quad's size in device pixels, so
-  // `vTexCoord * vRectSize` is the fragment's position *within the quad*; `vParams.xy` carries the quad's origin minus
+  // `vTexCoord` is the quad's own {0,1}^2 coordinate and `vParams.zw` is the quad's size in device pixels, so
+  // `vTexCoord * vParams.zw` is the fragment's position *within the quad*; `vParams.xy` carries the quad's origin minus
   // the field's texel origin, which is the whole of what this stage needs to know about the geometry. Both arrive per
   // vertex, and that is what lets a batch of field commands share one draw: nothing here is per *draw* except the atlas
   // extent.
@@ -122,7 +126,7 @@ void main() {
   // rasterizer filled for that pixel. The divisor is the **atlas's** extent, which is usually much larger than the
   // field; see the note above for why the replicated border around the field makes the result exactly what a texture of
   // the field's own would have given, and why no half-texel offset belongs here either.
-  vec2 coordinate = (vTexCoord * vRectSize + vParams.xy) / uField.uField.xy;
+  vec2 coordinate = (vTexCoord * vParams.zw + vParams.xy) / uField.uField.xy;
 
   // The linear sampler does the bilinear blend, which is the whole of the shared definition on this side. `.r`, because
   // the field is an `R8_UNORM` coverage atlas -- see the declaration above.

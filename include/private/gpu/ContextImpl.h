@@ -328,6 +328,15 @@ public:
     uint32_t batchCount = 0;
     uint32_t drawCallCount = 0;
     uint32_t layerCount = 0;
+    /**
+     * How many of @c layerCount rendered into a **bounds-sized** target instead of the full surface.
+     *
+     * The renderer's layer-sizing plan decides this per frame, and the number is the only way to see
+     * the decision from outside: a frame whose layers were all rejected for a reason the plan does not
+     * yet handle draws the same picture at the full target's cost, so the frame time alone cannot say
+     * whether sizing applied. `CORAL_TRACE_SIZED_LAYERS` prints the per-layer answer and the reason.
+     */
+    uint32_t sizedLayerCount = 0;
     uint32_t pipelineCount = 0;
     uint64_t vertexCount = 0;
     uint64_t uploadBytes = 0;

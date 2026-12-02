@@ -37,7 +37,7 @@
 
 /** The same source stamp as the committed SPIR-V copy; a stale fallback fails a test. */
 #ifndef CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST
-#define CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:8640:3289277116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:5141:1060897216;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
+#define CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:9166:3709832116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:5141:1060897216;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
 #endif
 
 namespace graphics {
@@ -699,7 +699,7 @@ void main()
 inline constexpr Source kSource{ backend::ShaderStage::Vertex, "composite.vert", kEs, kDesktop, nullptr, 0 };
 } // namespace composite_vert
 
-// coverage.frag: 582 ES bytes, 655 desktop bytes.
+// coverage.frag: 558 ES bytes, 616 desktop bytes.
 namespace coverage_frag {
 inline constexpr backend::ShaderBindingDeclaration kBindings[] = {
   { 0, 2, backend::BindingType::UniformBuffer, 1, "FieldUniforms" },
@@ -718,14 +718,13 @@ layout(std140) uniform FieldUniforms
 uniform mediump sampler2D uCoverageField;
 
 in highp vec2 vTexCoord;
-in highp vec2 vRectSize;
 in highp vec4 vParams;
 in highp vec4 vColor;
 layout(location = 0) out highp vec4 oColor;
 
 void main()
 {
-    highp vec2 coordinate = ((vTexCoord * vRectSize) + vParams.xy) / uField.uField.xy;
+    highp vec2 coordinate = ((vTexCoord * vParams.zw) + vParams.xy) / uField.uField.xy;
     highp float coverage = texture(uCoverageField, coordinate).x;
     highp vec4 paint = vec4(vColor.xyz * vColor.w, vColor.w);
     oColor = paint * coverage;
@@ -745,14 +744,13 @@ layout(std140) uniform FieldUniforms
  uniform sampler2D uCoverageField;
 
 layout(location = 0) in vec2 vTexCoord;
-layout(location = 3) in vec2 vRectSize;
 layout(location = 2) in vec4 vParams;
 layout(location = 1) in vec4 vColor;
 layout(location = 0) out vec4 oColor;
 
 void main()
 {
-    vec2 coordinate = ((vTexCoord * vRectSize) + vParams.xy) / uField.uField.xy;
+    vec2 coordinate = ((vTexCoord * vParams.zw) + vParams.xy) / uField.uField.xy;
     float coverage = texture(uCoverageField, coordinate).x;
     vec4 paint = vec4(vColor.xyz * vColor.w, vColor.w);
     oColor = paint * coverage;

@@ -691,6 +691,16 @@ struct FrameVertexData {
   float texelOriginX = 0.0f;
   float texelOriginY = 0.0f;
   /**
+   * For `coverage.frag`: the quad's size in **device** pixels.
+   *
+   * Not the vertex rectangle's size, which is what `vRectSize` carries: a sized layer's vertices are multiplied by
+   * `root / layer` for the shared root-scale uniform (see `scalePoint`), so the rectangle the vertex stage sees is not
+   * the rectangle the field was rasterized over. The fragment samples one texel per device pixel and therefore has to
+   * be told the device size separately.
+   */
+  float quadSizeX = 0.0f;
+  float quadSizeY = 0.0f;
+  /**
    * For `image.frag`: the sub-rectangle of the batch's texture this command blits, in normalized texture coordinates.
    *
    * `(0, 0, 1, 1)` -- the whole texture -- for a bitmap that has one of its own, which is what the route drew before
@@ -714,10 +724,14 @@ QuadVertex quadVertexFor(const DrawList::Command& command, const float cornerX, 
 
   // ## The coverage route's per-command data, which is per *vertex* so that a batch can share one draw
   //
-  // `coverage.frag` computes `(vTexCoord * vRectSize + vParams.xy) / atlasExtent`, so `vParams.xy` has to be the quad's
-  // origin minus the field's texel origin. Nothing else about a coverage command varies per command: the atlas is the
-  // batch's, the colour is `vColor`, the geometry is `vRectSize` -- which is what took the field origin and the quad
-  // origin out of the uniform block and turned one draw per path into one draw per batch (`drawCoverageFieldBatch`).
+  // `coverage.frag` computes `(vTexCoord * vParams.zw + vParams.xy) / atlasExtent`, so `vParams.xy` has to be the quad's
+  // origin minus the field's texel origin and `vParams.zw` the quad's device-space size. Nothing else about a coverage
+  // command varies per command: the atlas is the batch's, the colour is `vColor`, the geometry is `vRectSize` -- which is
+  // what took the field origin and the quad origin out of the uniform block and turned one draw per path into one draw
+  // per batch (`drawCoverageFieldBatch`).
+  //
+  // The size is `vParams.zw` and not `vRectSize` because a sized layer scales the vertex rectangle; see the note on
+  // `FrameVertexData::quadSizeX` and the longer one in `coverage.frag`.
   if (command.state.shader == DrawList::ShaderKind::Coverage) {
     const Rect& rect = command.geometry[0];
     vertex.rect[0] = rect.getLeft();
@@ -726,8 +740,8 @@ QuadVertex quadVertexFor(const DrawList::Command& command, const float cornerX, 
     vertex.rect[3] = rect.getHeight();
     vertex.params[0] = data.texelOriginX;
     vertex.params[1] = data.texelOriginY;
-    vertex.params[2] = 0.0f;
-    vertex.params[3] = 0.0f;
+    vertex.params[2] = data.quadSizeX;
+    vertex.params[3] = data.quadSizeY;
     vertex.color[0] = command.state.red;
     vertex.color[1] = command.state.green;
     vertex.color[2] = command.state.blue;
@@ -5540,13 +5554,44 @@ Rect scaleRect(const Rect& box, const Point& origin, const float scaleX, const f
 }
 
 /**
+ * @return the device-pixel region a sized layer's target covers.
+ *
+ * A layer with no mask is snapped **outward** to whole device pixels. That is what lets a layer holding a
+ * coverage field be sized at all: a field holds one texel per device pixel, so the fragment that samples
+ * it has to sit on a device pixel centre, and a target whose origin is fractional puts its fragments at
+ * `origin + i + 0.5` instead -- the sampler then blends two device pixels' coverage, and the picture stops
+ * matching the full-target render (measured: 436 differing pixels on a 56x56 layer at a quarter-pixel
+ * offset). Snapping also makes the composite a 1:1 copy rather than a resample.
+ *
+ * A masked layer keeps its exact bounds: its mask bitmap was rasterised over them and the composite maps
+ * that bitmap across the whole target, so a target reaching past the mask would sample the mask past its
+ * own edge. Such a layer is sized only when its bounds are already whole pixels, which `planSizedLayers`
+ * checks.
+ */
+Rect sizedLayerRegion(const Layer& layer) {
+  if (layer.maskImage != Layer::kNoMaskImage) return layer.bounds;
+  return Rect::MakeLTRB(std::floor(layer.bounds.getLeft()), std::floor(layer.bounds.getTop()),
+    std::ceil(layer.bounds.getRight()), std::ceil(layer.bounds.getBottom()));
+}
+
+/**
  * Decides which layers R1 step one may target at their own bounds.
  *
- * Only a top-level, childless, unmasked layer whose commands are solid/image/rect/path is eligible.
- * That is deliberately narrow: nested layers would need a parent-relative origin in the composite,
- * masks would need their coverage bitmap remapped, and gradients/coverage fields carry device-space
- * sampling geometry of their own. Everything else stays full-target, so this step cannot change the
- * picture of a construct it does not understand -- it just does not speed it up yet.
+ * Only a top-level, childless layer whose commands are solid/image/rect/path is eligible, and whose mask,
+ * if it has one, is local and exactly its size. That is deliberately narrow: nested layers would need a
+ * parent-relative origin in the composite, and a target-space mask would need its coverage bitmap remapped.
+ * Everything else stays full-target, so this step cannot change the picture of a construct it does not
+ * understand -- it just does not speed it up yet.
+ *
+ * A layer carrying **coverage fields** used to be in that "not yet" set, because a field is one texel per
+ * device pixel and its sampling geometry is device-space. The vertex writer now hands `coverage.frag` the
+ * device size in `vParams.zw` and the device-space offset in `vParams.xy` (see `assembleArena`), so the
+ * fragment samples in the space the field was rasterized in however the layer's vertices were scaled.
+ * That matters because a field is what an antialiased path is drawn with, and a card-sized layer holding
+ * one was staying full-target -- at 4K, fourteen of those are about a gigabyte of render-target traffic.
+ *
+ * Gradients are still excluded: their `inverseLocal` matrix is baked against device coordinates, and
+ * translating it into a layer's space is a separate change.
  */
 std::vector<uint8_t> planSizedLayers(const DrawList& list, const std::vector<uint32_t>& parents,
   const float rootWidth, const float rootHeight) {
@@ -5579,6 +5624,7 @@ std::vector<uint8_t> planSizedLayers(const DrawList& list, const std::vector<uin
     }
 
     bool supported = true;
+    bool hasCoverage = false;
     for (const DrawList::Command& command: list.commands) {
       if (command.layer != layer) continue;
       const bool drawable = command.kind == DrawList::Kind::Rect ||
@@ -5586,8 +5632,14 @@ std::vector<uint8_t> planSizedLayers(const DrawList& list, const std::vector<uin
                             command.kind == DrawList::Kind::ExternalImage ||
                             command.kind == DrawList::Kind::Path ||
                             command.kind == DrawList::Kind::CloseLayer;
-      if (!drawable || command.clipMask != DrawList::kNoClipMask ||
-          command.state.coverageField != DrawList::kNoCoverageField ||
+      // A coverage field is drawn by `coverage.frag` from per-vertex device-space geometry, which the
+      // vertex writer fills for a sized layer as well (`assembleArena` maps the quad back), so it no
+      // longer disqualifies the layer. The field index is not a property of the draw either: it is a
+      // lookup into the frame's placement table, and the atlas it lands in is the batch's.
+      const bool coverageIsSized = command.state.coverageField == DrawList::kNoCoverageField ||
+                                   command.state.shader == DrawList::ShaderKind::Coverage;
+      if (command.state.shader == DrawList::ShaderKind::Coverage) hasCoverage = true;
+      if (!drawable || command.clipMask != DrawList::kNoClipMask || !coverageIsSized ||
           command.state.shader == DrawList::ShaderKind::LinearGradient ||
           command.state.shader == DrawList::ShaderKind::RadialGradient) {
         if (std::getenv("CORAL_TRACE_SIZED_LAYERS") != nullptr) {
@@ -5599,6 +5651,33 @@ std::vector<uint8_t> planSizedLayers(const DrawList& list, const std::vector<uin
         supported = false;
         break;
       }
+    }
+    // ## A coverage field needs the layer's pixel grid to coincide with the device's
+    //
+    // A field holds one texel per **device** pixel, so the fragment that samples it must sit on a device
+    // pixel centre. A sized layer's target is `llround(size)` pixels wide and its fragments are at
+    // `layerOrigin + i + 0.5`; that is a device pixel centre only when the origin and the extent are whole
+    // numbers. With a fractional origin the fragment lands a fraction of a pixel into a field texel, the
+    // linear sampler blends two device pixels' coverage, and the picture stops matching the full-target
+    // layer -- measured as 436 differing pixels on a 56x56 layer at a quarter-pixel offset.
+    //
+    // The fix for that is to snap a sized layer's target region out to whole pixels (and composite it
+    // there), which the composite already has the numbers for; until it does, a fractional layer keeps
+    // the full target. Sizing one anyway would be a picture that differs from the same frame drawn
+    // without a layer, which is exactly the class of defect this plan exists to avoid.
+    const bool masked = description.maskImage != Layer::kNoMaskImage;
+    if (supported && hasCoverage && masked &&
+        (bounds.getLeft() != std::floor(bounds.getLeft()) ||
+         bounds.getTop() != std::floor(bounds.getTop()) ||
+         bounds.getRight() != std::floor(bounds.getRight()) ||
+         bounds.getBottom() != std::floor(bounds.getBottom()))) {
+      if (std::getenv("CORAL_TRACE_SIZED_LAYERS") != nullptr) {
+        std::fprintf(stderr,
+          "[sized-layers] reject layer=%zu masked fractional-bounds=(%g,%g,%g,%g) with a coverage field\n",
+          layer, static_cast<double>(bounds.getLeft()), static_cast<double>(bounds.getTop()),
+          static_cast<double>(bounds.getRight()), static_cast<double>(bounds.getBottom()));
+      }
+      supported = false;
     }
     if (supported) sized[layer] = 1;
   }
@@ -5615,12 +5694,10 @@ void translateSizedLayers(DrawList& list, const std::vector<uint8_t>& sized,
       continue;
     }
     if (command.layer >= sized.size() || sized[command.layer] == 0) continue;
-    const Layer& description = list.layers[command.layer];
-    const Point origin{ description.bounds.getLeft(), description.bounds.getTop() };
-    const float scaleX = description.bounds.getWidth() > 0.0f
-      ? rootWidth / description.bounds.getWidth() : 1.0f;
-    const float scaleY = description.bounds.getHeight() > 0.0f
-      ? rootHeight / description.bounds.getHeight() : 1.0f;
+    const Rect region = sizedLayerRegion(list.layers[command.layer]);
+    const Point origin{ region.getLeft(), region.getTop() };
+    const float scaleX = region.getWidth() > 0.0f ? rootWidth / region.getWidth() : 1.0f;
+    const float scaleY = region.getHeight() > 0.0f ? rootHeight / region.getHeight() : 1.0f;
     for (Rect& box: command.geometry) box = scaleRect(box, origin, scaleX, scaleY);
     // The scissor rectangle stays in the target's own pixels: it is framebuffer state, not a vertex.
     command.clipRect = translateRect(command.clipRect, origin);
@@ -5727,9 +5804,29 @@ backend::Result GpuRenderer::assembleArena(Frame& frame) {
       if (command.state.shader == DrawList::ShaderKind::Coverage) {
         const uint32_t field = command.state.coverageField;
         if (field < frame.placed.size()) {
-          const Rect& quadRect = command.geometry[0];
+          // ## The fragment samples in device pixels, so the quad is mapped back out of a sized layer's space
+          //
+          // `translateSizedLayers` multiplies a sized layer's geometry by `root / layer` so that the shared root-scale
+          // uniform lands it on the layer's own target. A coverage field, though, is one texel per device pixel and was
+          // rasterized in device space, so the numbers `coverage.frag` needs -- the offset from the field's texel origin
+          // and the quad's own extent -- have to be in device pixels too. This is the inverse of the same map, and the
+          // two have to stay inverse: `layerSize / root` is `1 / scale`.
+          Rect quadRect = command.geometry[0];
+          if (command.layer < frame.sized.size() && frame.sized[command.layer] != 0) {
+            const Rect region = sizedLayerRegion(list.layers[command.layer]);
+            const float inverseX = width > 0.0f ? region.getWidth() / width : 1.0f;
+            const float inverseY = height > 0.0f ? region.getHeight() / height : 1.0f;
+            const Point origin { region.getLeft(), region.getTop() };
+            quadRect = Rect::MakeLTRB(
+              quadRect.getLeft() * inverseX + origin.x,
+              quadRect.getTop() * inverseY + origin.y,
+              quadRect.getRight() * inverseX + origin.x,
+              quadRect.getBottom() * inverseY + origin.y);
+          }
           data.texelOriginX = quadRect.getLeft() - frame.placed[field].texelOriginX;
           data.texelOriginY = quadRect.getTop() - frame.placed[field].texelOriginY;
+          data.quadSizeX = quadRect.getWidth();
+          data.quadSizeY = quadRect.getHeight();
         }
       } else if (command.state.shader == DrawList::ShaderKind::Image) {
         const uint32_t image = imageIndexForCommand(command, list);
@@ -5817,7 +5914,14 @@ backend::Result GpuRenderer::assembleArena(Frame& frame) {
       };
       slot.coverOffset = writer.appendBytes(cover, sizeof(cover));
     } else if (command.kind == DrawList::Kind::CloseLayer) {
-      const Rect region = clampToTarget(command.geometry[0], frame.root->width, frame.root->height);
+      // A sized layer's target covers the region `sizedLayerRegion` reports -- the bounds snapped out to whole
+      // pixels -- so the quad that composites it has to be that region, not the recorded bounds. Using the bounds
+      // here would draw the snap border over the parent and shift the layer by the fractional part.
+      const bool sizedSource =
+        command.layer < frame.sized.size() && frame.sized[command.layer] != 0;
+      const Rect region = clampToTarget(sizedSource ? sizedLayerRegion(list.layers[command.layer])
+                                                    : command.geometry[0],
+        frame.root->width, frame.root->height);
       if (region.getWidth() <= 0.0f || region.getHeight() <= 0.0f) {
         slot.hasComposite = false;
         continue;
@@ -5842,8 +5946,6 @@ backend::Result GpuRenderer::assembleArena(Frame& frame) {
       // A sized layer's target holds exactly the layer's rectangle, so its texture is sampled over the
       // whole 0..1 range regardless of where the rectangle sits on the canvas. A full-size layer still
       // stores the layer at its device position, which is why the region/root mapping below is needed.
-      const bool sizedSource =
-        command.layer < frame.sized.size() && frame.sized[command.layer] != 0;
       const float u0 = sizedSource ? 0.0f : (width > 0.0f ? region.getLeft() / width : 0.0f);
       const float u1 = sizedSource ? 1.0f : (width > 0.0f ? region.getRight() / width : 1.0f);
       const float v0 = sizedSource
@@ -6309,12 +6411,17 @@ backend::Result GpuRenderer::compositeLayer(Frame& frame, const DrawList::Comman
   if (parentIndex >= frame.targets.size()) {
     return backend::Result::Success;
   }
-  const Rect region = clampToTarget(command.geometry[0], frame.root->width, frame.root->height);
+  const Layer& layer = layerIndex < frame.list->layers.size() ? frame.list->layers[layerIndex] : Layer{};
+  const bool sizedSource = layerIndex < frame.sized.size() && frame.sized[layerIndex] != 0;
+  // A sized layer is composited over the **region its target covers**, which is the bounds snapped out to whole
+  // pixels (`sizedLayerRegion`) rather than the bounds themselves. Using the bounds here would draw the target's
+  // transparent snap border over the parent, and shift the layer by the fractional part.
+  const Rect region = clampToTarget(sizedSource ? sizedLayerRegion(layer) : command.geometry[0],
+    frame.root->width, frame.root->height);
   if (region.getWidth() <= 0.0f || region.getHeight() <= 0.0f) {
     return backend::Result::Success;
   }
 
-  const Layer& layer = layerIndex < frame.list->layers.size() ? frame.list->layers[layerIndex] : Layer{};
   const float alpha = std::clamp(command.state.alpha, 0.0f, 1.0f);
   const uint8_t blendMode = static_cast<uint8_t>(command.state.blendMode);
 
@@ -6431,7 +6538,6 @@ backend::Result GpuRenderer::compositeLayer(Frame& frame, const DrawList::Comman
     // The mask bitmap describes the *layer region*, not the whole target, so its 0..1 range has to be
     // mapped onto that region. The composite's own texture coordinate is the layer's coordinate: for a
     // full-target layer that is `region / root`, and for a sized layer it is already 0..1.
-    const bool sizedSource = command.layer < frame.sized.size() && frame.sized[command.layer] != 0;
     if (sizedSource) {
       if (usesVulkanShaderSet(mDevice)) {
         maskScale = { mask->rect[2], mask->rect[3] };
@@ -6963,6 +7069,7 @@ backend::Result GpuRenderer::submit(const DrawList& list, RenderTarget& target, 
     ? std::vector<uint8_t>(frame.parents.size(), 0)
     : planSizedLayers(*active, frame.parents, static_cast<float>(target.width),
         static_cast<float>(target.height));
+  mStats.sizedLayerCount = static_cast<uint32_t>(std::count(frame.sized.begin(), frame.sized.end(), 1));
   if (std::any_of(frame.sized.begin(), frame.sized.end(), [](uint8_t value) { return value != 0; })) {
     if (frame.ownedList == nullptr) {
       frame.ownedList = std::make_unique<DrawList>(active->clone());
@@ -6973,13 +7080,25 @@ backend::Result GpuRenderer::submit(const DrawList& list, RenderTarget& target, 
   }
   if (std::getenv("CORAL_TRACE_SIZED_LAYERS") != nullptr) {
     for (size_t layerIndex = 1; layerIndex < frame.parents.size(); ++layerIndex) {
-      std::fprintf(stderr, "[sized-layers] layer=%zu parent=%u sized=%u bounds=(%g,%g,%g,%g)\n",
-        layerIndex, frame.parents[layerIndex],
-        layerIndex < frame.sized.size() ? frame.sized[layerIndex] : 0,
-        static_cast<double>(active->layers[layerIndex].bounds.getLeft()),
-        static_cast<double>(active->layers[layerIndex].bounds.getTop()),
-        static_cast<double>(active->layers[layerIndex].bounds.getRight()),
-        static_cast<double>(active->layers[layerIndex].bounds.getBottom()));
+      const Layer& traced = active->layers[layerIndex];
+      const bool sized = layerIndex < frame.sized.size() && frame.sized[layerIndex] != 0;
+      // The region is printed beside the bounds because they are not the same rectangle: a sized target covers the
+      // bounds snapped out to whole pixels, and a reader comparing "did sizing apply" against a layer's extent has to
+      // see the extent the target actually has.
+      if (sized) {
+        const Rect region = sizedLayerRegion(traced);
+        std::fprintf(stderr, "[sized-layers] layer=%zu parent=%u sized=1 bounds=(%g,%g,%g,%g) region=(%g,%g,%g,%g)\n",
+          layerIndex, frame.parents[layerIndex],
+          static_cast<double>(traced.bounds.getLeft()), static_cast<double>(traced.bounds.getTop()),
+          static_cast<double>(traced.bounds.getRight()), static_cast<double>(traced.bounds.getBottom()),
+          static_cast<double>(region.getLeft()), static_cast<double>(region.getTop()),
+          static_cast<double>(region.getRight()), static_cast<double>(region.getBottom()));
+      } else {
+        std::fprintf(stderr, "[sized-layers] layer=%zu parent=%u sized=0 bounds=(%g,%g,%g,%g)\n",
+          layerIndex, frame.parents[layerIndex],
+          static_cast<double>(traced.bounds.getLeft()), static_cast<double>(traced.bounds.getTop()),
+          static_cast<double>(traced.bounds.getRight()), static_cast<double>(traced.bounds.getBottom()));
+      }
     }
   }
 
@@ -7072,11 +7191,14 @@ backend::Result GpuRenderer::submit(const DrawList& list, RenderTarget& target, 
     const backend::PixelFormat format =
       layer.format == backend::PixelFormat::Undefined ? target.format : layer.format;
     const bool sized = layerIndex < frame.sized.size() && frame.sized[layerIndex] != 0;
+    // A sized target covers the snapped region, which is what the vertex map, the composite and this allocation all
+    // have to agree on. See `sizedLayerRegion`.
+    const Rect layerRegion = sized ? sizedLayerRegion(layer) : Rect{};
     const uint32_t layerWidth = sized
-      ? static_cast<uint32_t>(std::max<int64_t>(1, std::llround(layer.bounds.getWidth())))
+      ? static_cast<uint32_t>(std::max<int64_t>(1, std::llround(layerRegion.getWidth())))
       : target.width;
     const uint32_t layerHeight = sized
-      ? static_cast<uint32_t>(std::max<int64_t>(1, std::llround(layer.bounds.getHeight())))
+      ? static_cast<uint32_t>(std::max<int64_t>(1, std::llround(layerRegion.getHeight())))
       : target.height;
     // Every layer is allocated even when its `bounds` describe nothing, because commands may still name
     // it: a recorded list is allowed to open a layer with empty bounds and draw outside them, and

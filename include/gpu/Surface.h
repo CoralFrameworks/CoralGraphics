@@ -484,6 +484,17 @@ public:
   [[nodiscard]] uint32_t lastFrameBatchCount() const noexcept;
   [[nodiscard]] uint32_t lastFrameDrawCallCount() const noexcept;
   /**
+   * How many of the last frame's layers rendered into a **bounds-sized** target rather than the full one.
+   *
+   * A layer that can be sized costs its own rectangle in render-target traffic instead of the whole
+   * surface, which at 4K is the difference between a card's few megabytes and 37 MB per pass. Zero is therefore
+   * "every layer paid full-target", and a caller comparing this against its layer count is asking the
+   * one question a frame time cannot answer: whether the layer-sizing plan accepted the frame or
+   * rejected it. `CORAL_TRACE_SIZED_LAYERS` prints the decision per layer, with a reason for each
+   * rejection.
+   */
+  [[nodiscard]] uint32_t lastFrameSizedLayerCount() const noexcept;
+  /**
    * Command buffers the last `submitLists`/`submit` produced.
    *
    * A plan-built frame lends several lists, and each submission is its own GPU frame; this is the number

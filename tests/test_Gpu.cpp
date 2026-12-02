@@ -2157,6 +2157,129 @@ TEST(GpuSurface, ASingleLayerKeepsItsOwnContentAndItsSurroundings) {
   EXPECT_EQ(wide.outside, 0xFF0000FFu) << "a wide layer left the background around it alone";
 }
 
+TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
+  // ## The layer-sizing plan and the coverage field, which used to exclude each other
+  //
+  // `planSizedLayers` refused any layer holding a coverage field, because a field is one texel per device pixel and
+  // its sampling is done in device coordinates while a sized layer's vertices are scaled by `root / layer`. So every
+  // antialiased path kept its layer at the full target -- at 4K, 37 MB of render target per pass rather than the
+  // rectangle's own size.
+  //
+  // The renderer now passes the device-space size in `vParams.zw` and the device-space offset in `vParams.xy`, so the
+  // fragment samples in the space the field was rasterized in. This test states the invariant that has to survive
+  // that: a sized layer and an unsized one must produce the **same pixels**, because where a layer's target lives is
+  // a rendering detail and not part of the picture.
+  //
+  // Two boundaries are worth stating as tests rather than as comments:
+  //
+  //   * a fractional **path** inside a whole-pixel layer must still be sized and still match, because the field is
+  //     sampled at device pixel centres whatever the shape's own coordinates are;
+  //   * a fractional **layer** must also be sized and still match, which it is because the target region is snapped
+  //     out to whole pixels (`sizedLayerRegion`). Before that snap existed this case differed by 436 pixels on a
+  //     56x56 layer at a quarter-pixel offset: the fragments sat a quarter of a pixel off the device grid the field's
+  //     texels are laid out on, so the sampler blended two device pixels' coverage.
+  //
+  // Sizing is the renderer's decision rather than the caller's, so the comparison is driven by the A/B switch the
+  // renderer already has for exactly this (`CORAL_DISABLE_SIZED_LAYERS`). `lastFrameSizedLayerCount()` is what makes
+  // the test non-vacuous: without it, a plan that silently rejected the layer would make both frames the same and the
+  // pixel comparison would prove nothing.
+  constexpr int kSize = 96;
+
+  struct Rendered {
+    graphics::Bitmap pixels;
+    uint32_t sizedLayers = 0;
+  };
+  const auto render = [&](const float layerShift, const float contentShift) {
+    Rendered rendered;
+    auto surface = graphics::gpu::Surface::make(kSize, kSize);
+    if (surface == nullptr) return rendered;
+    graphics::Canvas* canvas = surface->beginFrame();
+    if (canvas == nullptr) return rendered;
+    canvas->clear(graphics::Color::MakeRGBA8(0, 0, 0, 255));
+
+    // A top-level, childless, unmasked layer whose bounds are a sub-rectangle of the target: the shape the sizing
+    // plan accepts. The path inside it is antialiased, which is what routes it through a coverage field.
+    canvas->saveLayer(graphics::Rect::MakeLTRB(20.0f + layerShift, 16.0f + layerShift,
+            76.0f + layerShift, 72.0f + layerShift), graphics::Paint {});
+    graphics::Path path;
+    const float shift = layerShift + contentShift;
+    path.moveTo(graphics::Point { 26.0f + shift, 24.0f + shift });
+    path.quadTo(graphics::Point { 60.5f + shift, 20.25f + shift },
+            graphics::Point { 68.0f + shift, 44.0f + shift });
+    path.lineTo(graphics::Point { 40.0f + shift, 66.0f + shift });
+    path.close();
+    graphics::Paint paint;
+    paint.color = graphics::Color::MakeRGBA8(230, 120, 40, 255);
+    canvas->drawPath(path, paint);
+    canvas->restore();
+
+    if (!surface->submit()) return rendered;
+    rendered.pixels = surface->snapshot();
+    rendered.sizedLayers = surface->lastFrameSizedLayerCount();
+    return rendered;
+  };
+
+#if defined(_WIN32)
+  const auto setSwitch = [](const char* value) { _putenv_s("CORAL_DISABLE_SIZED_LAYERS", value); };
+#else
+  const auto setSwitch = [](const char* value) {
+    if (value == nullptr || *value == '\0') unsetenv("CORAL_DISABLE_SIZED_LAYERS");
+    else setenv("CORAL_DISABLE_SIZED_LAYERS", value, 1);
+  };
+#endif
+
+  struct Case {
+    float layerShift;
+    float contentShift;
+    uint32_t expectedSized;
+    const char* name;
+  };
+  const Case cases[] = {
+    { 0.0f, 0.0f, 1u, "whole-pixel layer and path" },
+    { 0.0f, 0.25f, 1u, "whole-pixel layer, fractional path" },
+    { 0.0f, 0.5f, 1u, "whole-pixel layer, half-pixel path" },
+    { 0.25f, 0.0f, 1u, "quarter-pixel layer" },
+    { 0.5f, 0.0f, 1u, "half-pixel layer" },
+    { 0.25f, 0.25f, 1u, "quarter-pixel layer and path" },
+  };
+  for (const Case& entry: cases) {
+    SCOPED_TRACE(entry.name);
+
+    setSwitch(nullptr);
+    const Rendered sized = render(entry.layerShift, entry.contentShift);
+    setSwitch("1");
+    const Rendered unsized = render(entry.layerShift, entry.contentShift);
+    // Restored before any assertion, so a failure below cannot leak the switch into the rest of the suite.
+    setSwitch(nullptr);
+
+    ASSERT_FALSE(sized.pixels.isEmpty()) << "the sized frame produced no pixels";
+    ASSERT_FALSE(unsized.pixels.isEmpty()) << "the unsized frame produced no pixels";
+    EXPECT_EQ(sized.sizedLayers, entry.expectedSized)
+            << "the plan's answer for a layer holding a coverage field was not what its bounds allow";
+    EXPECT_EQ(unsized.sizedLayers, 0u) << "the A/B switch did not disable sizing";
+
+    int differences = 0;
+    int firstX = 0;
+    int firstY = 0;
+    for (int y = 0; y < kSize; ++y) {
+      for (int x = 0; x < kSize; ++x) {
+        if (pixelAt(sized.pixels, x, y) == pixelAt(unsized.pixels, x, y)) continue;
+        if (differences == 0) {
+          firstX = x;
+          firstY = y;
+        }
+        ++differences;
+      }
+    }
+    std::printf("  %s: sized layers %u, differing pixels %d (first at %d,%d)\n",
+            entry.name, sized.sizedLayers, differences, firstX, firstY);
+    EXPECT_EQ(differences, 0) << "the frame differed with sizing on; first difference at ("
+                              << firstX << ", " << firstY << "): sized "
+                              << pixelAt(sized.pixels, firstX, firstY) << " against unsized "
+                              << pixelAt(unsized.pixels, firstX, firstY);
+  }
+}
+
 TEST(GpuSurface, ALayersCompositeDoesNotEraseItsNeighbours) {
   // ## The corpus defect reduced to two rectangles and one layer
   //

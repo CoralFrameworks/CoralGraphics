@@ -818,6 +818,10 @@ uint32_t Surface::lastFrameDrawCallCount() const noexcept {
   return mImpl != nullptr && mImpl->context != nullptr ? mImpl->context->lastFrameStats().drawCallCount : 0;
 }
 
+uint32_t Surface::lastFrameSizedLayerCount() const noexcept {
+  return mImpl != nullptr && mImpl->context != nullptr ? mImpl->context->lastFrameStats().sizedLayerCount : 0;
+}
+
 uint32_t Surface::lastFrameSubmitCount() const noexcept {
   return mImpl != nullptr ? mImpl->lastSubmitCount : 0;
 }
