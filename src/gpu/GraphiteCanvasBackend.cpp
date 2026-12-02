@@ -1208,6 +1208,15 @@ public:
     // already inside the coverage values.
     const Rect quad = Rect::MakeLTRB(static_cast<Scalar>(left), static_cast<Scalar>(top), static_cast<Scalar>(right),
             static_cast<Scalar>(bottom));
+    if (std::getenv("CORAL_TRACE_FIELDS") != nullptr) {
+      std::fprintf(stderr, "[record] coverage field box=(%.0f,%.0f %.0fx%.0f) rgba=(%.3f,%.3f,%.3f,%.3f) mask=0x%x blend=%u fillType=%u contours=%zu\n",
+        static_cast<double>(quad.getLeft()), static_cast<double>(quad.getTop()),
+        static_cast<double>(quad.getWidth()), static_cast<double>(quad.getHeight()),
+        static_cast<double>(paint.color.red), static_cast<double>(paint.color.green),
+        static_cast<double>(paint.color.blue), static_cast<double>(paint.color.alpha),
+        static_cast<unsigned>(paint.channelMask), static_cast<unsigned>(paint.blendMode),
+        static_cast<unsigned>(fillType), contours.size());
+    }
     gpu::appendCoverageFieldCommand(*mList, std::move(request), quad, mDeviceClip, mActiveMask, mDrawLayer, paint);
     return true;
   }
