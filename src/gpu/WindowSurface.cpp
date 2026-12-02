@@ -550,7 +550,10 @@ graphics::Canvas* WindowSurface::beginFrameImpl(void* nativeDrawable) {
     }
   }
 
-  if (mImpl->targets.empty()) return nullptr;
+  if (mImpl->targets.empty()) {
+    mImpl->diagnostics = "the window has no render targets after beginFrame";
+    return nullptr;
+  }
   mImpl->activeTarget = mImpl->hasFrame
           ? (mImpl->activeTarget + 1u) % static_cast<uint32_t>(mImpl->targets.size())
           : 0u;
