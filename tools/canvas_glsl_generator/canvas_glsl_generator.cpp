@@ -48,7 +48,7 @@
 #include "GlslCompiler.h"
 #include "ShaderCross.h"
 
-#include <backend/Descriptors.h>
+#include <coral/backend/Descriptors.h>
 
 #include <algorithm>
 #include <cctype>
@@ -338,7 +338,7 @@ int main(int argc, char** argv) {
   header += " */\n\n";
   header += "#ifndef CORAL_GPU_CANVAS_SHADERS_GLSL_H\n";
   header += "#define CORAL_GPU_CANVAS_SHADERS_GLSL_H\n\n";
-  header += "#include <backend/Descriptors.h>\n\n";
+  header += "#include <coral/backend/Descriptors.h>\n\n";
   header += "#include <cstddef>\n";
   header += "#include <cstdint>\n\n";
 

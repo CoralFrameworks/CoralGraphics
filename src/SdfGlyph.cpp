@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-#include <graphics/SdfGlyph.h>
+#include <coral/graphics/SdfGlyph.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Color.h>
-#include <graphics/Paint.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Color.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <algorithm>
 #include <cmath>

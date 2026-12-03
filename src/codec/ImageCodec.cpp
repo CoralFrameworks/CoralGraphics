@@ -13,9 +13,9 @@
  * License.
  */
 
-#include <graphics/ImageCodec.h>
+#include <coral/graphics/ImageCodec.h>
 
-#include <graphics/DecodeLimits.h>
+#include <coral/graphics/DecodeLimits.h>
 
 #include <private/graphics/ImageCodecInternal.h>
 

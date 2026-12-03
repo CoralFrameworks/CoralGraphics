@@ -25,7 +25,7 @@
  * both, and the second one is why every write path is exercised rather than only the obvious one.
  */
 
-#include <graphics/Bitmap.h>
+#include <coral/graphics/Bitmap.h>
 
 #include <gtest/gtest.h>
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <effect/Fence.h>
+#include <coral/effect/Fence.h>
 
 #include "effect/EffectRenderCore.h"
 

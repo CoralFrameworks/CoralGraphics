@@ -29,7 +29,7 @@
  * the three widths where the encoding changes.
  */
 
-#include <graphics/Stream.h>
+#include <coral/graphics/Stream.h>
 
 #include <gtest/gtest.h>
 

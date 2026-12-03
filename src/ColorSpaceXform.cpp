@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/ColorSpaceXform.h>
+#include <coral/graphics/ColorSpaceXform.h>
 
 #include <algorithm>
 #include <cmath>

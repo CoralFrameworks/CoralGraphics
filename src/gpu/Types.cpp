@@ -13,9 +13,9 @@
  * the License.
  */
 
-#include <gpu/Types.h>
+#include <coral/gpu/Types.h>
 
-#include <backend/Types.h>
+#include <coral/backend/Types.h>
 
 namespace graphics::gpu {
 

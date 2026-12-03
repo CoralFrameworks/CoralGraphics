@@ -25,7 +25,7 @@
  * thread is the render thread" a rule with no exceptions to remember.
  */
 
-#include <gpu/MetalDisplayLink.h>
+#include <coral/gpu/MetalDisplayLink.h>
 
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>

@@ -185,7 +185,7 @@ set(SRC_DIR ${CMAKE_CURRENT_LIST_DIR}/src)
 # subdirectory owns its own target name, its own options and its own tests.
 # A standalone Graphics configure does not have the application's EXTERNAL variable. The fallback is
 # third_party/ two levels up (this repository's own); a framework checkout can still pass -DEXTERNAL=<dir>.
-add_subdirectory(backend)
+add_subdirectory(libs/backend)
 
 # ==================================================================================================
 # Geometry
@@ -197,7 +197,7 @@ add_subdirectory(backend)
 # Its PUBLIC include directory therefore has to reach every client of `graphics`, not just this target's
 # own translation units: a consumer including <graphics/Paint.h> would otherwise compile this library
 # fine and then fail in its own code. That is why the link below is PUBLIC rather than PRIVATE.
-add_subdirectory(geometry)
+add_subdirectory(libs/geometry)
 
 # The build-time shader compiler and the GLSL it compiles belong to Graphics: the backend owns the
 # compile settings, and the shaders are the backend's data. Both live here so a standalone Graphics
@@ -218,56 +218,56 @@ add_subdirectory(shaders)
 # ==================================================================================================
 
 set(PUBLIC_HDRS
-    ${PUBLIC_HDR_DIR}/codec/ImageCodec.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageCodec.h
-    ${PUBLIC_HDR_DIR}/gpu/Buffer.h
-    ${PUBLIC_HDR_DIR}/gpu/Context.h
-    ${PUBLIC_HDR_DIR}/gpu/DrawList.h
-    ${PUBLIC_HDR_DIR}/gpu/Layer.h
-    ${PUBLIC_HDR_DIR}/gpu/Recorder.h
-    ${PUBLIC_HDR_DIR}/gpu/Shader.h
-    ${PUBLIC_HDR_DIR}/gpu/Surface.h
-    ${PUBLIC_HDR_DIR}/gpu/Types.h
-    ${PUBLIC_HDR_DIR}/gpu/Viewport.h
-    ${PUBLIC_HDR_DIR}/graphics/Bitmap.h
-    ${PUBLIC_HDR_DIR}/graphics/Canvas.h
-    ${PUBLIC_HDR_DIR}/graphics/Color.h
-    ${PUBLIC_HDR_DIR}/graphics/ColorFilter.h
-    ${PUBLIC_HDR_DIR}/graphics/ColorSpace.h
-    ${PUBLIC_HDR_DIR}/graphics/ColorTable.h
-    ${PUBLIC_HDR_DIR}/graphics/Data.h
-    ${PUBLIC_HDR_DIR}/graphics/DataTable.h
-    ${PUBLIC_HDR_DIR}/graphics/Enums.h
-    ${PUBLIC_HDR_DIR}/graphics/ExternalImage.h
-    ${PUBLIC_HDR_DIR}/graphics/Font.h
-    ${PUBLIC_HDR_DIR}/graphics/FontFallback.h
-    ${PUBLIC_HDR_DIR}/graphics/FontManager.h
-    ${PUBLIC_HDR_DIR}/graphics/FontMetrics.h
-    ${PUBLIC_HDR_DIR}/graphics/FontStyle.h
-    ${PUBLIC_HDR_DIR}/graphics/GlyphAtlas.h
-    ${PUBLIC_HDR_DIR}/graphics/Image.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageFilter.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageGenerator.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageInfo.h
-    ${PUBLIC_HDR_DIR}/graphics/MaskFilter.h
-    ${PUBLIC_HDR_DIR}/graphics/Paint.h
-    ${PUBLIC_HDR_DIR}/graphics/Path.h
-    ${PUBLIC_HDR_DIR}/graphics/PathEffect.h
-    ${PUBLIC_HDR_DIR}/graphics/PathMeasure.h
-    ${PUBLIC_HDR_DIR}/graphics/Picture.h
-    ${PUBLIC_HDR_DIR}/graphics/SdfGlyph.h
-    ${PUBLIC_HDR_DIR}/graphics/PictureRecorder.h
-    ${PUBLIC_HDR_DIR}/graphics/Pixmap.h
-    ${PUBLIC_HDR_DIR}/graphics/SamplingOptions.h
-    ${PUBLIC_HDR_DIR}/graphics/Shader.h
-    ${PUBLIC_HDR_DIR}/graphics/Stream.h
-    ${PUBLIC_HDR_DIR}/graphics/StrokeRec.h
-    ${PUBLIC_HDR_DIR}/graphics/Surface.h
-    ${PUBLIC_HDR_DIR}/graphics/TextBlob.h
-    ${PUBLIC_HDR_DIR}/graphics/Typeface.h
-    ${PUBLIC_HDR_DIR}/graphics/YUVAInfo.h
-    ${PUBLIC_HDR_DIR}/lottie/Lottie.h
-    ${PUBLIC_HDR_DIR}/svg/Svg.h
+    ${PUBLIC_HDR_DIR}/coral/codec/ImageCodec.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageCodec.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Buffer.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Context.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/DrawList.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Layer.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Recorder.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Shader.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Surface.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Types.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Viewport.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Bitmap.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Canvas.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Color.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ColorFilter.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ColorSpace.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ColorTable.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Data.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/DataTable.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Enums.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ExternalImage.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Font.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontFallback.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontManager.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontMetrics.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontStyle.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/GlyphAtlas.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Image.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageFilter.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageGenerator.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageInfo.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/MaskFilter.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Paint.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Path.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/PathEffect.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/PathMeasure.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Picture.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/SdfGlyph.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/PictureRecorder.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Pixmap.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/SamplingOptions.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Shader.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Stream.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/StrokeRec.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Surface.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/TextBlob.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Typeface.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/YUVAInfo.h
+    ${PUBLIC_HDR_DIR}/coral/lottie/Lottie.h
+    ${PUBLIC_HDR_DIR}/coral/svg/Svg.h
 )
 
 # Internal to libgpu: the shared device state a resource holds. It is not installed, because a client
@@ -595,7 +595,7 @@ target_link_libraries(${TARGET} PUBLIC geometry)
 # otherwise, which is exactly how a fixed bug appears to still be present.
 add_dependencies(${TARGET} ${BACKEND_TARGET})
 
-target_link_libraries(${TARGET} PUBLIC utils)
+target_link_libraries(${TARGET} PUBLIC coral-core)
 target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:minilog>)
 
 if (WIN32)
@@ -754,20 +754,20 @@ endif ()
 # Installation
 # ==================================================================================================
 # The two layers ship as one package with one include tree, even though they are two targets: a
-# consumer should see `include/gpu/` and `include/backend/`, not two separate installations.
+# consumer should see `include/coral/gpu/` and `include/coral/backend/`, not two separate installations.
 install(TARGETS ${TARGET} EXPORT CoralUITargets ARCHIVE DESTINATION lib)
 
-install(DIRECTORY ${PUBLIC_HDR_DIR}/codec DESTINATION include)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/gpu DESTINATION include)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/graphics DESTINATION include)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/codec DESTINATION include/coral)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/gpu DESTINATION include/coral)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/graphics DESTINATION include/coral)
 # The two translations' public headers. Installed for the same reason the other three are: a client names
 # `graphics::Svg` and `graphics::Lottie`, and a package that shipped the library without them would ship a library
 # whose new half could not be used.
-install(DIRECTORY ${PUBLIC_HDR_DIR}/svg DESTINATION include)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/lottie DESTINATION include)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/svg DESTINATION include/coral)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/lottie DESTINATION include/coral)
 # The backend's public headers are installed from the subdirectory rather than from this
 # one, because that is where they live and where the subdirectory already declares them.
-install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/backend/include/backend DESTINATION include)
+install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/libs/backend/include/coral/backend DESTINATION include/coral)
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/docs/graphics.md" DESTINATION . RENAME README.md)
 
 # ==================================================================================================
@@ -795,7 +795,7 @@ if (CORAL_GRAPHICS_BUILD_DEV_TOOLS)
   if (CORAL_GRAPHICS_EMBEDDED_SHADERS)
     add_executable(effect_orient_probe tools/probes/effect_orient_probe.cpp)
     target_include_directories(effect_orient_probe PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/backend/src"
+        "${CMAKE_CURRENT_LIST_DIR}/libs/backend/src"
         "${CORAL_GRAPHICS_SHADER_OUT}")
     target_link_libraries(effect_orient_probe PRIVATE ${TARGET})
     set_target_properties(effect_orient_probe PROPERTIES FOLDER Tests)
@@ -812,7 +812,7 @@ if (CORAL_GRAPHICS_BUILD_DEV_TOOLS)
   #       --output src/gpu/CanvasShadersGLSL.h
   if (TARGET backend AND CORAL_BACKEND_SUPPORTS_SPIRV_CROSS AND CORAL_BACKEND_SUPPORTS_SHADERC)
     add_executable(canvas_glsl_generator tools/canvas_glsl_generator/canvas_glsl_generator.cpp)
-    target_include_directories(canvas_glsl_generator PRIVATE "${CMAKE_CURRENT_LIST_DIR}/backend/src")
+    target_include_directories(canvas_glsl_generator PRIVATE "${CMAKE_CURRENT_LIST_DIR}/libs/backend/src")
     target_link_libraries(canvas_glsl_generator PRIVATE backend)
     set_target_properties(canvas_glsl_generator PROPERTIES
         FOLDER Tests

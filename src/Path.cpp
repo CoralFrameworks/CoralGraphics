@@ -13,7 +13,7 @@
  * and limitations under the License.
  */
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 #include "pathops/Curve.h"
 #include "pathops/pathops.h"

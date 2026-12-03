@@ -19,7 +19,7 @@
 
 #include "svg/SvgTypes.h"
 
-#include <graphics/Bitmap.h>
+#include <coral/graphics/Bitmap.h>
 
 #include <array>
 #include <cstdint>

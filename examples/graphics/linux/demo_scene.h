@@ -17,7 +17,7 @@
 #ifndef CORAL_GRAPHICS_EXAMPLES_LINUX_DEMO_SCENE_H
 #define CORAL_GRAPHICS_EXAMPLES_LINUX_DEMO_SCENE_H
 
-#include <graphics/Canvas.h>
+#include <coral/graphics/Canvas.h>
 
 #include <cstdint>
 

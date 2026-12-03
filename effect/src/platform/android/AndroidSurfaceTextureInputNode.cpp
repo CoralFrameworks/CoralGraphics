@@ -26,7 +26,7 @@
  * and every downstream pass sees a normal `sampler2D`.
  */
 
-#include <effect/platform/android/AndroidSurfaceTextureInputNode.h>
+#include <coral/effect/platform/android/AndroidSurfaceTextureInputNode.h>
 
 #include "effect/EffectInternal.h"
 #include "effect/EffectRenderCore.h"

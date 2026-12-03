@@ -16,7 +16,7 @@
  * makes the search reproducible from a shell, which matters more than speed for a defect that has to be reported.
  */
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 #include <cstdio>
 #include <cstdlib>

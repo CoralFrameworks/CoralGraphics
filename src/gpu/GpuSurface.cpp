@@ -24,13 +24,13 @@
  * into that list, and `submit` hands the result to the context. Everything else is bookkeeping.
  */
 
-#include <gpu/Surface.h>
+#include <coral/gpu/Surface.h>
 
-#include <gpu/Recorder.h>
+#include <coral/gpu/Recorder.h>
 
-#include <graphics/Canvas.h>
-#include <graphics/Image.h>
-#include <gpu/Types.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Image.h>
+#include <coral/gpu/Types.h>
 #include <private/graphics/CanvasBackend.h>
 #include <private/gpu/ContextImpl.h>
 #include <private/gpu/ListBake.h>
@@ -38,7 +38,7 @@
 #include "CoverageRecord.h"
 #include "ExternalImageRecord.h"
 
-#include <backend/Device.h>
+#include <coral/backend/Device.h>
 
 #include <minilog/log.h>
 

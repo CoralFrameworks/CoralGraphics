@@ -22,12 +22,12 @@
  * exercised, because the two reach the same surface by different platform APIs.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/platform/apple/AppleIOSurfaceInputNode.h>
-#include <effect/platform/apple/AppleIOSurfaceOutputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/platform/apple/AppleIOSurfaceInputNode.h>
+#include <coral/effect/platform/apple/AppleIOSurfaceOutputNode.h>
 
 #include <IOSurface/IOSurfaceRef.h>
 #include <TargetConditionals.h>

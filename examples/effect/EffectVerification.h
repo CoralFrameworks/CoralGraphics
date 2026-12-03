@@ -32,9 +32,9 @@
  * it exactly at the centre of each bar, and two backends running the same graph must produce the same image.
  */
 
-#include <backend/Device.h>
-#include <effect/EffectEngine.h>
-#include <effect/EffectTypes.h>
+#include <coral/backend/Device.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectTypes.h>
 
 #include <cstdint>
 #include <string>

@@ -30,17 +30,17 @@
  * one, and is the next thing to add when this suite runs on a machine with a display.
  */
 
-#include <gpu/ContextGroup.h>
-#include <gpu/Recorder.h>
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/ContextGroup.h>
+#include <coral/gpu/Recorder.h>
+#include <coral/gpu/WindowSurface.h>
 
 #include <atomic>
 #include <cstdlib>
 #include <memory>
 #include <thread>
 
-#include <geometry/Rect.h>
-#include <graphics/Paint.h>
+#include <coral/geometry/Rect.h>
+#include <coral/graphics/Paint.h>
 
 #include <gtest/gtest.h>
 

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 The Coral Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <effect/NullOutputNode.h>
+#include <coral/effect/NullOutputNode.h>
 
 #include "EffectInternal.h"
 #include "EffectRenderCore.h"

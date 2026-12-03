@@ -36,7 +36,7 @@
 
 #include "svg/SvgDocument.h"
 
-#include <graphics/Image.h>
+#include <coral/graphics/Image.h>
 
 #include "SvgScanner.h"
 

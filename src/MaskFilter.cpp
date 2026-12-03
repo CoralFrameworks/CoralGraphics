@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/MaskFilter.h>
+#include <coral/graphics/MaskFilter.h>
 
 #include <private/graphics/MaskFilterInternal.h>
 

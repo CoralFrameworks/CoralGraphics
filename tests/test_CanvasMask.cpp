@@ -25,11 +25,11 @@
  * writes when it wants a fade, and they are why the mode is a parameter rather than a constant.
  */
 
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/Enums.h>
+#include <coral/graphics/Enums.h>
 
 #include <array>
 

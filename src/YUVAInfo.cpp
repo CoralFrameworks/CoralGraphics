@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/YUVAInfo.h>
+#include <coral/graphics/YUVAInfo.h>
 
 #include <algorithm>
 #include <limits>

@@ -17,8 +17,8 @@
 #ifndef CORAL_PRIVATE_GRAPHICS_MASK_H
 #define CORAL_PRIVATE_GRAPHICS_MASK_H
 
-#include <geometry/Rect.h>
-#include <geometry/Scalar.h>
+#include <coral/geometry/Rect.h>
+#include <coral/geometry/Scalar.h>
 
 #include <algorithm>
 #include <cstddef>

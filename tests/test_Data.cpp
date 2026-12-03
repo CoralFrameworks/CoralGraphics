@@ -24,7 +24,7 @@
  * it was released, and they check that a subset keeps the memory alive after the original is gone.
  */
 
-#include <graphics/Data.h>
+#include <coral/graphics/Data.h>
 
 #include <gtest/gtest.h>
 

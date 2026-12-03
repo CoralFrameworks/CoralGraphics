@@ -37,10 +37,10 @@
 
 #include "lottie/LottieModel.h"
 
-#include <lottie/Lottie.h>
+#include <coral/lottie/Lottie.h>
 
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

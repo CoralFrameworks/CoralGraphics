@@ -23,7 +23,7 @@
  * preview path.
  */
 
-#include <effect/ReadbackOutputNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
 
 #include "EffectInternal.h"
 #include "EffectRenderCore.h"

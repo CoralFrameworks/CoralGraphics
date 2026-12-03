@@ -30,8 +30,8 @@
  * other than a colour cast.
  */
 
-#include <graphics/ColorSpace.h>
-#include <graphics/Data.h>
+#include <coral/graphics/ColorSpace.h>
+#include <coral/graphics/Data.h>
 #include <private/graphics/IccProfile.h>
 
 #include <gtest/gtest.h>

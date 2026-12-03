@@ -37,11 +37,11 @@
  *    too small, which is a write past the end rather than a wrong colour.
  */
 
-#include <graphics/ImageFilter.h>
+#include <coral/graphics/ImageFilter.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Image.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <gtest/gtest.h>
 

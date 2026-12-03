@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/EffectTexture.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/platform/gl/GlExternalTexture.h>
-#include <backend/Device.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/EffectTexture.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/platform/gl/GlExternalTexture.h>
+#include <coral/backend/Device.h>
 
 #include <windows.h>
 #include <GL/gl.h>

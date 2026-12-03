@@ -17,7 +17,7 @@
 #ifndef CORAL_GRAPHICS_LOTTIE_LOTTIETRIM_H
 #define CORAL_GRAPHICS_LOTTIE_LOTTIETRIM_H
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 /**
  * @file LottieTrim.h

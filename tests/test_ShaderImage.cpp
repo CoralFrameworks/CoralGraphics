@@ -28,8 +28,8 @@
  * every tile boundary, which is the kind of thing that looks like an off-by-one in the geometry.
  */
 
-#include <graphics/Shader.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Shader.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

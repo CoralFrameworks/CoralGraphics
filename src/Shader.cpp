@@ -36,7 +36,7 @@
  *   * `kDecal` draws nothing outside, which is the only one that produces transparency.
  */
 
-#include <graphics/Shader.h>
+#include <coral/graphics/Shader.h>
 
 #include <algorithm>
 #include <cmath>

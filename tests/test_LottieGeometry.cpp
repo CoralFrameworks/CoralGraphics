@@ -29,7 +29,7 @@
 
 #include "lottie/LottieGeometry.h"
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 #include <gtest/gtest.h>
 

@@ -13,7 +13,7 @@
  * License.
  */
 
-#include <graphics/Font.h>
+#include <coral/graphics/Font.h>
 
 #include "FontContext.h"
 

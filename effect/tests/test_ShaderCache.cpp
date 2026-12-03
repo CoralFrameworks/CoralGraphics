@@ -24,7 +24,7 @@
  * here is about behaviour, not files.
  */
 
-#include <backend/ShaderCompiler.h>
+#include <coral/backend/ShaderCompiler.h>
 
 #include "effect/ShaderCacheWatch.h"
 

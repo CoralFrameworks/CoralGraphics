@@ -1,6 +1,6 @@
 # Checks that the installed public headers do not name the RHI or private implementation headers.
 #
-# Invoked by CTest with -DHEADER_DIR=<effect/include/effect>. Keeping it a script rather than a
+# Invoked by CTest with -DHEADER_DIR=<effect/include/coral/effect>. Keeping it a script rather than a
 # compile-time trick means it also covers headers no translation unit happens to include.
 
 if (NOT DEFINED HEADER_DIR)
@@ -14,9 +14,9 @@ if (header_count EQUAL 0)
 endif ()
 
 set(banned_patterns
-    "#[ ]*include[ ]*[<\"]backend/"
-    "#[ ]*include[ ]*[<\"]private/"
-    "#[ ]*include[ ]*[<\"]gpu/"
+    "#[ ]*include[ ]*[<\"]coral/backend/"
+    "#[ ]*include[ ]*[<\"]coral/private/"
+    "#[ ]*include[ ]*[<\"]coral/gpu/"
     "backend::"
     "RenderPassHandle"
     "CommandBuffer"

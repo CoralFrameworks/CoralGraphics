@@ -15,14 +15,14 @@
 #ifndef CORAL_GRAPHICS_DEMO_SCENE_H
 #define CORAL_GRAPHICS_DEMO_SCENE_H
 
-#include <graphics/Canvas.h>
-#include <graphics/Font.h>
-#include <graphics/Image.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Surface.h>
 
 #include <memory>
-#include <lottie/Lottie.h>
-#include <svg/Svg.h>
+#include <coral/lottie/Lottie.h>
+#include <coral/svg/Svg.h>
 
 #include <string>
 #include <vector>

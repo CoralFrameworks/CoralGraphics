@@ -23,9 +23,9 @@
  * client that included them could depend on the shape of a document this library intends to be free to change.
  */
 
-#include <lottie/Lottie.h>
+#include <coral/lottie/Lottie.h>
 
-#include <graphics/DecodeLimits.h>
+#include <coral/graphics/DecodeLimits.h>
 
 #include "lottie/LottieModel.h"
 #include "lottie/LottieRenderer.h"

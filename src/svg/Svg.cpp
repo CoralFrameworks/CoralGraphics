@@ -24,9 +24,9 @@
  * this library intends to be free to change. The cost is one indirection per call, on calls that draw a picture.
  */
 
-#include <svg/Svg.h>
+#include <coral/svg/Svg.h>
 
-#include <graphics/DecodeLimits.h>
+#include <coral/graphics/DecodeLimits.h>
 
 #include "svg/SvgDocument.h"
 

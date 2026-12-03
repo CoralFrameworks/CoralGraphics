@@ -5,12 +5,12 @@
 // RGBA has to use the mirrored chroma order. This test pins the channel order down with a red frame: a
 // B/R swap still renders a valid picture, and only a pixel check catches it.
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectFrame.h>
-#include <effect/EffectPassNode.h>
-#include <effect/EffectShader.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/VideoFrameInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectFrame.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/EffectShader.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/VideoFrameInputNode.h>
 
 #include <gtest/gtest.h>
 

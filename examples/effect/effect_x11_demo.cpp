@@ -24,10 +24,10 @@
  * without a display exits 77 so CTest records a skip.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/platform/linux/LinuxX11OutputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/platform/linux/LinuxX11OutputNode.h>
 
 #include <X11/Xlib.h>
 

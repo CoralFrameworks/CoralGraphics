@@ -27,10 +27,10 @@
 #include <wayland-client.h>
 #include "xdg-shell-client-protocol.h"
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/platform/linux/LinuxWaylandOutputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/platform/linux/LinuxWaylandOutputNode.h>
 
 #include <cstdio>
 #include <cstdlib>

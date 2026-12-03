@@ -9,25 +9,25 @@ set(SRC_DIR src)
 # ==================================================================================================
 
 set(PUBLIC_HDRS
-    include/effect/CompletionToken.h
-    include/effect/EffectEngine.h
-    include/effect/EffectFrame.h
-    include/effect/EffectInputNode.h
-    include/effect/EffectNode.h
-    include/effect/EffectOutputNode.h
-    include/effect/EffectPassNode.h
-    include/effect/EffectShader.h
-    include/effect/EffectTexture.h
-    include/effect/EffectTypes.h
-    include/effect/Fence.h
-    include/effect/ExternalTextureInputNode.h
-    include/effect/ImageInputNode.h
-    include/effect/NullOutputNode.h
-    include/effect/PixelBufferView.h
-    include/effect/ReadbackOutputNode.h
-    include/effect/TestPatternInputNode.h
-    include/effect/TextureOutputNode.h
-    include/effect/VideoFrameInputNode.h
+    include/coral/effect/CompletionToken.h
+    include/coral/effect/EffectEngine.h
+    include/coral/effect/EffectFrame.h
+    include/coral/effect/EffectInputNode.h
+    include/coral/effect/EffectNode.h
+    include/coral/effect/EffectOutputNode.h
+    include/coral/effect/EffectPassNode.h
+    include/coral/effect/EffectShader.h
+    include/coral/effect/EffectTexture.h
+    include/coral/effect/EffectTypes.h
+    include/coral/effect/Fence.h
+    include/coral/effect/ExternalTextureInputNode.h
+    include/coral/effect/ImageInputNode.h
+    include/coral/effect/NullOutputNode.h
+    include/coral/effect/PixelBufferView.h
+    include/coral/effect/ReadbackOutputNode.h
+    include/coral/effect/TestPatternInputNode.h
+    include/coral/effect/TextureOutputNode.h
+    include/coral/effect/VideoFrameInputNode.h
 )
 
 set(PRIVATE_HDRS
@@ -104,7 +104,7 @@ endif ()
 # The public headers include only the standard library; the implementation reaches the RHI through
 # `graphics`, whose `backend` include directories are part of its public usage requirements.
 target_link_libraries(${TARGET} PUBLIC graphics)
-target_link_libraries(${TARGET} PUBLIC utils)
+target_link_libraries(${TARGET} PUBLIC coral-core)
 target_link_libraries(${TARGET} PRIVATE minilog yuv)
 
 # ==================================================================================================
@@ -115,11 +115,11 @@ target_link_libraries(${TARGET} PRIVATE minilog yuv)
 # libraries - and so the Android-specific code cannot leak into the core's include graph.
 if (ANDROID)
   add_library(effect_android STATIC
-      include/effect/platform/android/AndroidSurfaceOutputNode.h
-      include/effect/platform/android/AndroidHardwareBufferOutputNode.h
-      include/effect/platform/android/AndroidSurfaceTextureInputNode.h
-      include/effect/platform/android/AndroidHardwareBuffer.h
-      include/effect/platform/android/AndroidHardwareBufferInputNode.h
+      include/coral/effect/platform/android/AndroidSurfaceOutputNode.h
+      include/coral/effect/platform/android/AndroidHardwareBufferOutputNode.h
+      include/coral/effect/platform/android/AndroidSurfaceTextureInputNode.h
+      include/coral/effect/platform/android/AndroidHardwareBuffer.h
+      include/coral/effect/platform/android/AndroidHardwareBufferInputNode.h
       src/platform/android/AndroidSurfaceOutputNode.cpp
       src/platform/android/AndroidHardwareBufferOutputNode.cpp
       src/platform/android/AndroidSurfaceTextureInputNode.cpp
@@ -142,13 +142,13 @@ endif ()
 # ==================================================================================================
 if (WIN32 AND NOT ANDROID)
   add_library(effect_win STATIC
-      include/effect/platform/win/WindowsD3D11InputNode.h
-      include/effect/platform/win/WindowsD3D11EncoderOutputNode.h
-      include/effect/platform/win/WindowsSwapChainOutputNode.h
+      include/coral/effect/platform/win/WindowsD3D11InputNode.h
+      include/coral/effect/platform/win/WindowsD3D11EncoderOutputNode.h
+      include/coral/effect/platform/win/WindowsSwapChainOutputNode.h
       src/platform/gl/GlExternalTexture.cpp
       src/platform/vulkan/VulkanExternalTexture.cpp
-      include/effect/platform/vulkan/VulkanExternalTexture.h
-      include/effect/platform/gl/GlExternalTexture.h
+      include/coral/effect/platform/vulkan/VulkanExternalTexture.h
+      include/coral/effect/platform/gl/GlExternalTexture.h
       src/platform/win/WindowsD3D11InputNode.cpp
       src/platform/win/WindowsD3D11EncoderOutputNode.cpp
       src/platform/win/WindowsSwapChainOutputNode.cpp
@@ -174,8 +174,8 @@ endif ()
 # Objective-C-visible frameworks; the macOS CGL path lives in the same file behind a target conditional.
 if (APPLE)
   add_library(effect_apple STATIC
-      include/effect/platform/apple/AppleIOSurfaceInputNode.h
-      include/effect/platform/apple/AppleIOSurfaceOutputNode.h
+      include/coral/effect/platform/apple/AppleIOSurfaceInputNode.h
+      include/coral/effect/platform/apple/AppleIOSurfaceOutputNode.h
       src/platform/apple/AppleIOSurfaceGL.h
       src/platform/apple/AppleIOSurfaceGL.mm
       src/platform/apple/AppleIOSurfaceInputNode.mm
@@ -203,7 +203,7 @@ endif ()
 if (LINUX)
   find_package(X11 REQUIRED)
   add_library(effect_x11 STATIC
-      include/effect/platform/linux/LinuxX11OutputNode.h
+      include/coral/effect/platform/linux/LinuxX11OutputNode.h
       src/platform/linux/LinuxX11OutputNode.cpp
   )
   target_include_directories(effect_x11
@@ -217,7 +217,7 @@ if (LINUX)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(WAYLAND REQUIRED wayland-client wayland-egl)
   add_library(effect_wayland STATIC
-      include/effect/platform/linux/LinuxWaylandOutputNode.h
+      include/coral/effect/platform/linux/LinuxWaylandOutputNode.h
       src/platform/linux/LinuxWaylandOutputNode.cpp
   )
   target_include_directories(effect_wayland
@@ -234,28 +234,28 @@ endif ()
 # ==================================================================================================
 install(TARGETS ${TARGET} ARCHIVE DESTINATION lib)
 # Platform headers belong to their platform target, not to a book build that happens to share the tree.
-install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET} DESTINATION include PATTERN "platform" EXCLUDE)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET} DESTINATION include/coral PATTERN "platform" EXCLUDE)
 if (ANDROID)
   install(TARGETS effect_android ARCHIVE DESTINATION lib)
-  install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET}/platform/android
-      DESTINATION include/${TARGET}/platform)
+  install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/android
+      DESTINATION include/coral/${TARGET}/platform)
 endif ()
 if (WIN32 AND NOT ANDROID)
   install(TARGETS effect_win ARCHIVE DESTINATION lib)
-  install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET}/platform/win
-      DESTINATION include/${TARGET}/platform)
+  install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/win
+      DESTINATION include/coral/${TARGET}/platform)
 endif ()
 if (APPLE)
   install(TARGETS effect_apple ARCHIVE DESTINATION lib)
-  install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET}/platform/apple
-      DESTINATION include/${TARGET}/platform)
+  install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/apple
+      DESTINATION include/coral/${TARGET}/platform)
 endif ()
 if (LINUX)
   install(TARGETS effect_x11 effect_wayland ARCHIVE DESTINATION lib)
-  install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET}/platform/x11
-      DESTINATION include/${TARGET}/platform)
-  install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET}/platform/wayland
-      DESTINATION include/${TARGET}/platform)
+  install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/x11
+      DESTINATION include/coral/${TARGET}/platform)
+  install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/wayland
+      DESTINATION include/coral/${TARGET}/platform)
 endif ()
 
 # ==================================================================================================
@@ -269,7 +269,7 @@ set(HEADER_CHECK_DIR "${CMAKE_CURRENT_BINARY_DIR}/header_check")
 foreach (header IN LISTS PUBLIC_HDRS)
   get_filename_component(header_name "${header}" NAME_WE)
   set(source "${HEADER_CHECK_DIR}/${header_name}.cpp")
-  file(WRITE "${source}" "#include <effect/${header_name}.h>\n\nint main() { return 0; }\n")
+  file(WRITE "${source}" "#include <coral/effect/${header_name}.h>\n\nint main() { return 0; }\n")
   list(APPEND HEADER_CHECK_SRCS "${source}")
 endforeach ()
 add_library(${TARGET}_header_check OBJECT ${HEADER_CHECK_SRCS})
@@ -317,7 +317,7 @@ if (CORAL_BUILD_TESTS)
       list(APPEND _coral_test_deps "${_coral_header}")
     endforeach ()
     file(GLOB_RECURSE _coral_backend_headers CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/../graphics/backend/include/*.h")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../libs/backend/include/coral/backend/*.h")
     list(APPEND _coral_test_deps ${_coral_backend_headers})
     set_source_files_properties(${_coral_test_sources} PROPERTIES OBJECT_DEPENDS "${_coral_test_deps}")
   endif ()
@@ -328,7 +328,7 @@ if (CORAL_BUILD_TESTS)
   # fails a build that leaks a `backend::` type into an include a client can see.
   add_test(NAME effect_public_header_boundary
       COMMAND ${CMAKE_COMMAND}
-      -DHEADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}/${TARGET}
+      -DHEADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}/coral/${TARGET}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_public_headers.cmake
   )
 

@@ -25,7 +25,7 @@
  * a visual check.
  */
 
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <gtest/gtest.h>
 

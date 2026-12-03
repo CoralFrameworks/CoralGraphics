@@ -22,7 +22,7 @@
 
 #include "lottie/LottieTrim.h"
 
-#include <graphics/PathMeasure.h>
+#include <coral/graphics/PathMeasure.h>
 
 #include <algorithm>
 #include <cmath>

@@ -16,9 +16,9 @@
 #ifndef CORAL_GRAPHICS_PATHOPS_CURVE_H
 #define CORAL_GRAPHICS_PATHOPS_CURVE_H
 
-#include <geometry/Point.h>
-#include <geometry/Rect.h>
-#include <geometry/Scalar.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Rect.h>
+#include <coral/geometry/Scalar.h>
 
 #include <array>
 #include <cstdint>

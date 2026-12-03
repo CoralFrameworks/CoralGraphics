@@ -17,7 +17,7 @@
 #ifndef CORAL_APPLE_IOSURFACE_GL_H
 #define CORAL_APPLE_IOSURFACE_GL_H
 
-#include <effect/EffectTypes.h>
+#include <coral/effect/EffectTypes.h>
 
 #include <IOSurface/IOSurfaceRef.h>
 

@@ -41,9 +41,9 @@
  * process-wide decode limits at their defaults.
  */
 
-#include <graphics/ImageCodec.h>
-#include <lottie/Lottie.h>
-#include <svg/Svg.h>
+#include <coral/graphics/ImageCodec.h>
+#include <coral/lottie/Lottie.h>
+#include <coral/svg/Svg.h>
 
 #include <cstdint>
 #include <cstdio>

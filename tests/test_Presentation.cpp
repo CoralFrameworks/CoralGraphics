@@ -26,15 +26,15 @@
  * function) fails.
  */
 
-#include <gpu/ContextGroup.h>
-#include <gpu/DrawList.h>
+#include <coral/gpu/ContextGroup.h>
+#include <coral/gpu/DrawList.h>
 
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
 
 #include <private/gpu/ContextImpl.h>
 
-#include <backend/Device.h>
+#include <coral/backend/Device.h>
 
 #include <gtest/gtest.h>
 

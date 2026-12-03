@@ -27,10 +27,10 @@
  * picture's proportions, which is why the tests below deliberately use rectangles that do not.
  */
 
-#include <svg/Svg.h>
+#include <coral/svg/Svg.h>
 
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

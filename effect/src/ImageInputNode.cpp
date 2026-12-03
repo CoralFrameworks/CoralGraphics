@@ -20,7 +20,7 @@
  * The static-image input: one upload per image change, then the same texture every frame.
  */
 
-#include <effect/ImageInputNode.h>
+#include <coral/effect/ImageInputNode.h>
 
 #include "EffectInternal.h"
 #include "EffectRenderCore.h"

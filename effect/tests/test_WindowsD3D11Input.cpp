@@ -22,10 +22,10 @@
  * zero-copy import; on the OpenGL backend it exercises the staging fallback.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/platform/win/WindowsD3D11InputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/platform/win/WindowsD3D11InputNode.h>
 
 #include <d3d11.h>
 #include <dxgi1_2.h>

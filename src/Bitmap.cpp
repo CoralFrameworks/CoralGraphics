@@ -13,7 +13,7 @@
  * License.
  */
 
-#include <graphics/Bitmap.h>
+#include <coral/graphics/Bitmap.h>
 
 #include <algorithm>
 #include <cstring>

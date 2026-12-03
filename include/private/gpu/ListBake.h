@@ -17,7 +17,7 @@
 #ifndef CORAL_GPU_LISTBAKE_H
 #define CORAL_GPU_LISTBAKE_H
 
-#include <gpu/DrawList.h>
+#include <coral/gpu/DrawList.h>
 
 #include <memory>
 

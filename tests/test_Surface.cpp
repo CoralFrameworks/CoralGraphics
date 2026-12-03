@@ -25,8 +25,8 @@
  * difference there means a conversion happened that should not have.
  */
 
-#include <graphics/Image.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

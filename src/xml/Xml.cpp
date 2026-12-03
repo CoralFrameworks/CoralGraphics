@@ -40,7 +40,7 @@
 
 #include "xml/Xml.h"
 
-#include <graphics/DecodeLimits.h>
+#include <coral/graphics/DecodeLimits.h>
 
 #include <algorithm>
 #include <cctype>

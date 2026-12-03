@@ -42,12 +42,12 @@
 #include "demo_options.h"
 #include "demo_scene.h"
 
-#include <graphics/ImageCodec.h>
+#include <coral/graphics/ImageCodec.h>
 
-#include <gpu/Surface.h>
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/Surface.h>
+#include <coral/gpu/WindowSurface.h>
 
-#include <backend/Types.h>
+#include <coral/backend/Types.h>
 
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>

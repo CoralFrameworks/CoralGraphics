@@ -17,7 +17,7 @@
 #ifndef CORAL_GRAPHICS_SVG_SVGDATAURI_H
 #define CORAL_GRAPHICS_SVG_SVGDATAURI_H
 
-#include <graphics/Data.h>
+#include <coral/graphics/Data.h>
 
 #include <optional>
 #include <string>

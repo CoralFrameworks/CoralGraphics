@@ -36,9 +36,9 @@
 
 #include "xml/Xml.h"
 
-#include <graphics/Bitmap.h>
-#include <graphics/FontManager.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/FontManager.h>
+#include <coral/graphics/Surface.h>
 
 #include <algorithm>
 #include <cmath>

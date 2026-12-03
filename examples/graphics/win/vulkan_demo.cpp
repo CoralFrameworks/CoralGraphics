@@ -44,22 +44,22 @@
  * registrations use for a machine that cannot run the check rather than one that failed it.
  */
 
-#include <gpu/Context.h>
-#include <gpu/Surface.h>
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/Context.h>
+#include <coral/gpu/Surface.h>
+#include <coral/gpu/WindowSurface.h>
 
-#include <backend/Device.h>
+#include <coral/backend/Device.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Color.h>
-#include <graphics/Data.h>
-#include <graphics/Font.h>
-#include <graphics/Image.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <graphics/Pixmap.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Color.h>
+#include <coral/graphics/Data.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Typeface.h>
 
 #include <algorithm>
 #include <cmath>

@@ -18,8 +18,8 @@
 
 #include <private/graphics/Flatten.h>
 
-#include <graphics/Enums.h>
-#include <graphics/Paint.h>
+#include <coral/graphics/Enums.h>
+#include <coral/graphics/Paint.h>
 
 /**
  * @file StrokeOptions.h

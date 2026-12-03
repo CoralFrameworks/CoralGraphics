@@ -18,10 +18,10 @@
 
 #include "GpuRenderer.h"
 
-#include <graphics/Bitmap.h>
+#include <coral/graphics/Bitmap.h>
 
-#include <gpu/DrawList.h>
-#include <gpu/Layer.h>
+#include <coral/gpu/DrawList.h>
+#include <coral/gpu/Layer.h>
 
 #include <utility>
 

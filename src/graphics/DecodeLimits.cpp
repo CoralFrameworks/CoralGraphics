@@ -22,7 +22,7 @@
  * old byte limit with the new pixel limit -- harmless, and cheaper than a lock on a hot path.
  */
 
-#include <graphics/DecodeLimits.h>
+#include <coral/graphics/DecodeLimits.h>
 
 #include <atomic>
 

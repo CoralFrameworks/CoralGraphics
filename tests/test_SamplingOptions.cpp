@@ -28,7 +28,7 @@
  * calls can be batched, and it has to mean "the same sampling" rather than "the same bytes".
  */
 
-#include <graphics/SamplingOptions.h>
+#include <coral/graphics/SamplingOptions.h>
 
 #include <gtest/gtest.h>
 

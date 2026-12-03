@@ -19,7 +19,7 @@
 
 #include "lottie/LottieModel.h"
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 /**
  * @file LottieGeometry.h

@@ -19,10 +19,10 @@
 
 #include "lottie/LottieModel.h"
 
-#include <graphics/Canvas.h>
+#include <coral/graphics/Canvas.h>
 
-#include <geometry/Rect.h>
-#include <geometry/Scalar.h>
+#include <coral/geometry/Rect.h>
+#include <coral/geometry/Scalar.h>
 
 /**
  * @file LottieRenderer.h

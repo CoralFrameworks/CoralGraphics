@@ -20,9 +20,9 @@
 #include <private/gpu/ContextImpl.h>
 #include <private/gpu/ImageAtlas.h>
 
-#include <backend/RHI.h>
+#include <coral/backend/RHI.h>
 
-#include <gpu/DrawList.h>
+#include <coral/gpu/DrawList.h>
 
 #include <array>
 #include <cstdint>

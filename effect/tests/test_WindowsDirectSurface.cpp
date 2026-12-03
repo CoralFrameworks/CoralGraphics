@@ -25,10 +25,10 @@
  * instead of failing.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/platform/win/WindowsSwapChainOutputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/platform/win/WindowsSwapChainOutputNode.h>
 
 #include <gtest/gtest.h>
 

@@ -25,10 +25,10 @@
  * at half alpha looks the same either way, so testing that would prove nothing.
  */
 
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

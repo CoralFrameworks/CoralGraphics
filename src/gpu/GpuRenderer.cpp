@@ -18,11 +18,11 @@
 
 #include "BlendRouting.h"
 
-#include <graphics/Bitmap.h>
-#include <graphics/ColorSpaceXform.h>
-#include <graphics/Enums.h>
-#include <graphics/ImageInfo.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/ColorSpaceXform.h>
+#include <coral/graphics/Enums.h>
+#include <coral/graphics/ImageInfo.h>
+#include <coral/graphics/Pixmap.h>
 
 // The coverage-field route's rasteriser: `contoursOf` builds `raster::Contour`s and the fill entries (`fillCoverageRowsAt`,
 // `fillCoverageRows`) turn a field's contours into coverage. It is a private header of this library, which is why the
@@ -30,7 +30,7 @@
 // form, and the rasteriser's type stops at this file's edge.
 #include <private/graphics/EdgeCoverage.h>
 
-#include <utils/JobSystem.h>
+#include <coral/utils/JobSystem.h>
 
 #include <atomic>
 #include <algorithm>

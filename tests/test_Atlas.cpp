@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Color.h>
-#include <graphics/Paint.h>
-#include <graphics/GlyphAtlas.h>
-#include <graphics/Pixmap.h>
-#include <gpu/DrawList.h>
-#include <gpu/Surface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Color.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/GlyphAtlas.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/gpu/DrawList.h>
+#include <coral/gpu/Surface.h>
 
 #include <gtest/gtest.h>
 

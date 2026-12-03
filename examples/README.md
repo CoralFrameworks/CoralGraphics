@@ -1,7 +1,7 @@
 # CoralGraphics examples
 
-Demo and verification programs built as a client of the framework: they include `<graphics/...>`,
-`<gpu/...>` and `<effect/...>` and nothing private. The project configures in two modes: on its own
+Demo and verification programs built as a client of the framework: they include `<coral/graphics/...>`,
+`<coral/gpu/...>` and `<coral/effect/...>` and nothing private. The project configures in two modes: on its own
 (shown below), or as a subdirectory of CoralGraphics, which adds it when the root is top-level.
 This keeps the framework build to libraries and tests while one root configure can still build and test
 every demo.
@@ -79,7 +79,7 @@ out/examples/bin/effect_mac_demo --backend opengl
 container, or in a session with no display. The windowed programs and the effect demos are where a
 display or a GPU is the subject.
 
-On macOS the demo project builds `mac_demo` from `graphics/mac/` and `effect_demo`,
+On macOS the demo project builds `mac_demo` from `coral/graphics/mac/` and `effect_demo`,
 `effect_benchmark` and `effect_mac_demo` from `effect/`. `mac_demo` is the Cocoa window and has two
 forms: by default it is a plain `NSView` whose backing layer is a `CAMetalLayer`, handed to
 `gpu::WindowSurface` as the drawable, so the frame is presented by Metal with no CGL context involved;

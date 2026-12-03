@@ -27,13 +27,13 @@ set(TARGET shader_compiler)
 add_executable(${TARGET} shader_compiler.cpp)
 
 target_include_directories(${TARGET}
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../backend/src"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../libs/backend/src"
 )
 
 if (NOT TARGET backend)
   message(FATAL_ERROR
       "shader_compiler needs the `backend` target, which the root CMakeLists defines. Add "
-      "`add_subdirectory(backend)` before `add_subdirectory(tools/shader_compiler)` in the root "
+      "`add_subdirectory(libs/backend)` before `add_subdirectory(tools/shader_compiler)` in the root "
       "CMakeLists, or configure with -DCORAL_BACKEND_SUPPORTS_SHADERC=OFF to skip the tool entirely.")
 endif ()
 

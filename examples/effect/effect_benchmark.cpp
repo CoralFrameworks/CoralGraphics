@@ -7,15 +7,15 @@
 // compile path; `--settle-each` waits (by executing frames) until each switch is ready, which makes a
 // sync-vs-async responsiveness comparison where both runs apply the same programs.
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/TestPatternInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
 
 // The device-ready callback hands out the RHI device, so the benchmark can report which backend actually
 // came up. This is an example, not a client of the public boundary, so naming the RHI here is fine.
-#include <backend/Device.h>
-#include <backend/Types.h>
+#include <coral/backend/Device.h>
+#include <coral/backend/Types.h>
 
 #include <algorithm>
 #include <charconv>

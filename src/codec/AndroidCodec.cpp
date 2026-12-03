@@ -20,8 +20,8 @@
 
 #include <jni.h>
 
-#include <core/jni/JniScopedRef.h>
-#include <core/jni/JvmEnv.h>
+#include <coral/core/jni/JniScopedRef.h>
+#include <coral/core/jni/JvmEnv.h>
 
 #include <android/bitmap.h>
 

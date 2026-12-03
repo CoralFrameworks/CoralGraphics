@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-#include <gpu/ContextGroup.h>
+#include <coral/gpu/ContextGroup.h>
 
-#include <backend/RHI.h>
+#include <coral/backend/RHI.h>
 
 namespace graphics::gpu {
 

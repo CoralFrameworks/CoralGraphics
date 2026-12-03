@@ -23,15 +23,15 @@
  * UI records against the copy one or two frames later.
  */
 
-#include <effect/TextureOutputNode.h>
+#include <coral/effect/TextureOutputNode.h>
 
 #include "EffectInternal.h"
 #include "EffectRenderCore.h"
 
-#include <backend/Descriptors.h>
-#include <backend/Handles.h>
-#include <backend/Types.h>
-#include <backend/TestHooks.h>
+#include <coral/backend/Descriptors.h>
+#include <coral/backend/Handles.h>
+#include <coral/backend/Types.h>
+#include <coral/backend/TestHooks.h>
 
 #include <algorithm>
 #include <mutex>

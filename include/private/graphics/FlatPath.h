@@ -18,7 +18,7 @@
 
 #include "Flatten.h"
 
-#include <geometry/Point.h>
+#include <coral/geometry/Point.h>
 
 #include <cstddef>
 #include <vector>

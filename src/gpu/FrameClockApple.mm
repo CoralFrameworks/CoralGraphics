@@ -39,7 +39,7 @@
  * on the same thread.
  */
 
-#include <gpu/FrameClock.h>
+#include <coral/gpu/FrameClock.h>
 
 #include <TargetConditionals.h>
 

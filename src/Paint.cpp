@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/Paint.h>
+#include <coral/graphics/Paint.h>
 
 namespace graphics {
 

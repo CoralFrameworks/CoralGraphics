@@ -44,7 +44,7 @@
 #include "GlslCompiler.h"
 #include "ShaderCross.h"
 
-#include <backend/RHI.h>
+#include <coral/backend/RHI.h>
 
 #include <cstdio>
 #include <cstring>

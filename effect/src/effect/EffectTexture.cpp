@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <effect/EffectTexture.h>
+#include <coral/effect/EffectTexture.h>
 
 #include <cstring>
 #include <utility>

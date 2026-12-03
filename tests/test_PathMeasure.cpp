@@ -31,7 +31,7 @@
  * only checked the endpoints.
  */
 
-#include <graphics/PathMeasure.h>
+#include <coral/graphics/PathMeasure.h>
 
 #include <gtest/gtest.h>
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/FontFallback.h>
+#include <coral/graphics/FontFallback.h>
 
 #include <algorithm>
 #include <cstdint>

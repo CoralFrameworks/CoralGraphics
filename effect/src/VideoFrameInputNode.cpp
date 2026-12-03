@@ -22,7 +22,7 @@
  * reusable texture. Queue overflow follows the engine's DropOldest/Block mode.
  */
 
-#include <effect/VideoFrameInputNode.h>
+#include <coral/effect/VideoFrameInputNode.h>
 
 #include <libyuv/convert_argb.h>
 

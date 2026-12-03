@@ -15,7 +15,7 @@
 
 #include "Intersection.h"
 
-#include <geometry/Scalar.h>
+#include <coral/geometry/Scalar.h>
 
 #include <algorithm>
 #include <cmath>

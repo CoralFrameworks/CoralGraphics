@@ -44,14 +44,14 @@
 
 #include "demo_scene.h"
 
-#include <graphics/Bitmap.h>
-#include <graphics/ColorFilter.h>
-#include <graphics/Data.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <graphics/PathEffect.h>
-#include <graphics/Pixmap.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/ColorFilter.h>
+#include <coral/graphics/Data.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/PathEffect.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Typeface.h>
 
 #include <algorithm>
 #include <cmath>

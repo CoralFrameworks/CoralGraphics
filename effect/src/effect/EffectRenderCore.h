@@ -32,11 +32,11 @@
 #include "EffectInternal.h"
 #include "ShaderCompilePool.h"
 
-#include <backend/Descriptors.h>
-#include <backend/Device.h>
-#include <backend/Handles.h>
-#include <backend/Pipelines.h>
-#include <backend/Types.h>
+#include <coral/backend/Descriptors.h>
+#include <coral/backend/Device.h>
+#include <coral/backend/Handles.h>
+#include <coral/backend/Pipelines.h>
+#include <coral/backend/Types.h>
 
 #include <chrono>
 #include <cstdint>

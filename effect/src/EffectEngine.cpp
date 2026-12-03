@@ -40,7 +40,7 @@
 #include "EffectRenderCore.h"
 #include "EffectInternal.h"
 
-#include <backend/ShaderCompiler.h>
+#include <coral/backend/ShaderCompiler.h>
 
 #include <algorithm>
 #include <cmath>

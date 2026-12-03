@@ -53,7 +53,7 @@
  * report is produced. Run it plain first to find the seed, then take the seed to a shorter input before instrumenting.
  */
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 #include <cstdio>
 #include <cstdlib>

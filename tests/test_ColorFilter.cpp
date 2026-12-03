@@ -36,9 +36,9 @@
  *    pass that changes nothing.
  */
 
-#include <graphics/Canvas.h>
-#include <graphics/ColorFilter.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/ColorFilter.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 
