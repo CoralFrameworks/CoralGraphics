@@ -22,7 +22,7 @@
 # that consumes CoralGraphics as a submodule provides its own targets, which the dependency manifest
 # prefers; see cmake/CoralGraphicsDependencies.cmake.
 
-set(CORALGRAPHICS_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
+set(CORAL_GRAPHICS_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   # Standalone. Resolve the dependencies and add the framework the same way the application root does:
@@ -40,8 +40,8 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(CMAKE_CXX_STANDARD 20)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-  include("${CORALGRAPHICS_ROOT}/cmake/CoralBuild.cmake")
-  coral_apply_global_build_settings()
+  include("${CORAL_GRAPHICS_ROOT}/cmake/CoralBuild.cmake")
+  coral_graphics_global_build_settings()
 
   set(IS_HOST_PLATFORM TRUE)
 
@@ -49,8 +49,8 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   # the examples project does not need GoogleTest even when the shared third-party tree carries it.
   set(CORAL_BUILD_TESTS OFF CACHE BOOL "Build the CoralGraphics tests" FORCE)
 
-  include("${CORALGRAPHICS_ROOT}/cmake/CoralGraphicsDependencies.cmake")
-  add_subdirectory("${CORALGRAPHICS_ROOT}" "${CMAKE_BINARY_DIR}/coral-graphics")
+  include("${CORAL_GRAPHICS_ROOT}/cmake/CoralGraphicsDependencies.cmake")
+  add_subdirectory("${CORAL_GRAPHICS_ROOT}" "${CMAKE_BINARY_DIR}/coral-graphics")
 endif ()
 
 # The Linux demos compile the wayland-scanner's generated protocol as C. A standalone configure already

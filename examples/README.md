@@ -147,5 +147,4 @@ ctest --test-dir out/examples --output-on-failure
 | `CORAL_BACKEND_SUPPORTS_VULKAN` | `ON` | Build the Vulkan demo and register its checks |
 | `CORAL_BACKEND_SUPPORTS_SHADERC` / `SPIRV_CROSS` | `ON` | The shader toolchain the framework links against |
 
-The probes and the shader maintenance tools are not demos and are not here: CoralGraphics builds
-them with `-DCORAL_GRAPHICS_BUILD_DEV_TOOLS=ON`.
+

@@ -92,15 +92,15 @@ function(coral_graphics_install target)
       LIBRARY DESTINATION lib
       ARCHIVE DESTINATION lib)
 endfunction()
-coral_apply_global_build_settings()
+coral_graphics_global_build_settings()
 
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  set(CORALGRAPHICS_TOP_LEVEL ON)
+  set(CORAL_GRAPHICS_TOP_LEVEL ON)
 else ()
-  set(CORALGRAPHICS_TOP_LEVEL OFF)
+  set(CORAL_GRAPHICS_TOP_LEVEL OFF)
 endif ()
 
-if (CORALGRAPHICS_TOP_LEVEL)
+if (CORAL_GRAPHICS_TOP_LEVEL)
   if (NOT DEFINED IS_HOST_PLATFORM)
     set(IS_HOST_PLATFORM TRUE)
   endif ()
@@ -115,8 +115,8 @@ else ()
 endif ()
 # The module-level name mirrors the public one, and is forced so that changing the public switch in an
 # existing build tree takes effect on the next configure rather than being masked by the old cache entry.
-set(CORALGRAPHICS_BUILD_TESTS ${CORAL_BUILD_TESTS} CACHE BOOL "Build the CoralGraphics tests" FORCE)
-set(CORAL_BUILD_TESTS ${CORALGRAPHICS_BUILD_TESTS})
+set(CORAL_GRAPHICS_BUILD_TESTS ${CORAL_BUILD_TESTS} CACHE BOOL "Build the CoralGraphics tests" FORCE)
+set(CORAL_BUILD_TESTS ${CORAL_GRAPHICS_BUILD_TESTS})
 if (CORAL_BUILD_TESTS)
   enable_testing()
 endif ()
@@ -171,7 +171,7 @@ option(CORAL_GRAPHICS_WITH_EFFECT "Build the effect render-graph module" ON)
 # it: a subproject must not change the application's flags.
 set(CORAL_GRAPHICS_SANITIZE "" CACHE STRING "Sanitizer for this tree, e.g. address (standalone only)")
 
-if (CORALGRAPHICS_TOP_LEVEL AND CORAL_GRAPHICS_SANITIZE)
+if (CORAL_GRAPHICS_TOP_LEVEL AND CORAL_GRAPHICS_SANITIZE)
   if (MSVC)
     message(STATUS "CoralGraphics: building with /fsanitize=${CORAL_GRAPHICS_SANITIZE}")
     add_compile_options("/fsanitize=${CORAL_GRAPHICS_SANITIZE}" /Zi)
@@ -220,10 +220,11 @@ set(EXTERNAL "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 # against are compiled into `coral-graphics`, or into `libcoral-graphics.so` when
 # `CORAL_BUILD_LIBRARY_SHARED` is on. The pieces are object libraries (`libs/backend`, `libs/geometry`,
 # `effect`) that are linked into this target, so the archive is self-contained and a consumer links one
-# name. `graphics` stays an in-tree alias for the code written against the old name.
+# name.
 set(TARGET coral-graphics)
 
-set(PUBLIC_HDR_DIR ${CMAKE_CURRENT_LIST_DIR}/include)    # graphics/...   -> graphics::Path
+set(PUBLIC_HDR_DIR ${CMAKE_CURRENT_LIST_DIR}/include)
+
 # Internal headers shared between translation units of this target. On this target's include path and
 # nowhere else, so a consumer physically cannot include them -- the build fails to find the header rather
 # than failing to link, which is the diagnostic a reader can act on.
@@ -593,9 +594,6 @@ endif ()
 # Definition and includes
 # ==================================================================================================
 add_library(${TARGET} ${CORAL_GRAPHICS_LIBRARY_TYPE} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
-# The in-tree name the subdirectories, tests, tools and examples were written against. An alias is not
-# installed, so the only name a consumer ever sees is `Coral::coral-graphics`.
-add_library(graphics ALIAS ${TARGET})
 
 set(_coral_public_include "${PUBLIC_HDR_DIR}")
 target_include_directories(${TARGET}
@@ -839,56 +837,6 @@ install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/libs/backend/include/coral/backend D
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/docs/graphics.md" DESTINATION . RENAME README.md)
 
 # ==================================================================================================
-# Developer tools and probes
-# ==================================================================================================
-# Not examples -- the root examples/ project is that -- and not part of the default build: they answer
-# maintenance and measurement questions about this module's internals, and a build that iterates on the
-# RHI or the rasterizer turns them on deliberately.
-#
-#   cmake -S . -B build -DCORAL_GRAPHICS_BUILD_DEV_TOOLS=ON
-option(CORAL_GRAPHICS_BUILD_DEV_TOOLS "Build the graphics probes and shader maintenance tools" OFF)
-
-if (CORAL_GRAPHICS_BUILD_DEV_TOOLS)
-  # The probes print a report rather than a picture: effect_spike answers whether the RHI carries a
-  # caller-supplied multi-sampler pass into an offscreen target with the orientation a transition needs,
-  # and field_probe breaks a frame's coverage-field time down by contributor.
-  foreach (probe effect_spike field_probe)
-    add_executable(${probe} "tools/probes/${probe}.cpp")
-    target_link_libraries(${probe} PRIVATE ${TARGET})
-    set_target_properties(${probe} PROPERTIES FOLDER Tests)
-  endforeach ()
-
-  # effect_orient_probe reads the generated canvas shader module and two backend translation internals,
-  # so it exists only when this build compiled the shaders itself.
-  if (CORAL_GRAPHICS_EMBEDDED_SHADERS)
-    add_executable(effect_orient_probe tools/probes/effect_orient_probe.cpp)
-    target_include_directories(effect_orient_probe PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/libs/backend/src"
-        "${CORAL_GRAPHICS_SHADER_OUT}")
-    target_link_libraries(effect_orient_probe PRIVATE ${TARGET})
-    set_target_properties(effect_orient_probe PROPERTIES FOLDER Tests)
-  else ()
-    message(STATUS "graphics: effect_orient_probe needs the generated canvas shaders; build with a shader compiler to get it")
-  endif ()
-
-  # Regenerates `src/gpu/CanvasShadersGLSL.h`, the OpenGL backend's canvas shader set for builds without
-  # SPIRV-Cross. It needs both halves of the normal toolchain (shaderc to compile the Vulkan-dialect source
-  # and SPIRV-Cross to translate it to the GL dialects), so it only exists when both are configured.
-  #
-  #   cmake --build build --config Release --target canvas_glsl_generator
-  #   build/bin/Release/canvas_glsl_generator --source-dir shaders/canvas \
-  #       --output src/gpu/CanvasShadersGLSL.h
-  if (TARGET backend AND CORAL_BACKEND_SUPPORTS_SPIRV_CROSS AND CORAL_BACKEND_SUPPORTS_SHADERC)
-    add_executable(canvas_glsl_generator tools/canvas_glsl_generator/canvas_glsl_generator.cpp)
-    target_include_directories(canvas_glsl_generator PRIVATE "${CMAKE_CURRENT_LIST_DIR}/libs/backend/src")
-    target_link_libraries(canvas_glsl_generator PRIVATE backend)
-    set_target_properties(canvas_glsl_generator PROPERTIES
-        FOLDER Tests
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
-  endif ()
-endif ()
-
-# ==================================================================================================
 # Tests
 # ==================================================================================================
 # The facade's own tests. They cover what the facade adds - resource lifetime, the count and stride
@@ -1096,6 +1044,6 @@ endif ()
 # The project is also configurable on its own (`cmake -S examples`), which is what an IDE opens when
 # working on a demo; it detects the two modes itself. An application that adds this framework as a
 # subproject does not get example executables.
-if (CORALGRAPHICS_TOP_LEVEL)
+if (CORAL_GRAPHICS_TOP_LEVEL)
   add_subdirectory(examples)
 endif ()

@@ -74,7 +74,7 @@ target_link_directories(linux_demo PRIVATE
     ${EGL_LIBRARY_DIRS}
 )
 target_link_libraries(linux_demo PRIVATE
-    graphics
+    coral-graphics
     X11::X11
     ${WAYLAND_CLIENT_LIBRARIES}
     ${WAYLAND_EGL_LIBRARIES}
@@ -116,7 +116,7 @@ target_link_directories(lottie_player PRIVATE
     ${EGL_LIBRARY_DIRS}
 )
 target_link_libraries(lottie_player PRIVATE
-    graphics
+    coral-graphics
     X11::X11
     ${WAYLAND_CLIENT_LIBRARIES}
     ${WAYLAND_EGL_LIBRARIES}

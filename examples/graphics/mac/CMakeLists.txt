@@ -35,7 +35,7 @@ add_executable(mac_demo
 target_include_directories(mac_demo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(mac_demo PRIVATE -fobjc-arc)
 target_link_libraries(mac_demo PRIVATE
-    graphics
+    coral-graphics
     ${COCOA_FRAMEWORK}
     ${OPENGL_FRAMEWORK}
     ${METAL_FRAMEWORK}
