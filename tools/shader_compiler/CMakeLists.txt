@@ -45,4 +45,9 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Tools)
 # installing) the rest of the tree it links against:
 #
 #   cmake --install <build> --component tools
-install(TARGETS ${TARGET} RUNTIME DESTINATION bin BUNDLE DESTINATION bin COMPONENT tools)
+# Build-time tool: it is not part of a program's runtime, so it is installed only when asked for (the
+# `tools` component), not by a plain `cmake --install`.
+option(CORAL_GRAPHICS_INSTALL_SHADER_COMPILER "Install the shader_compiler host tool" OFF)
+if (CORAL_GRAPHICS_INSTALL_SHADER_COMPILER)
+  install(TARGETS ${TARGET} RUNTIME DESTINATION bin BUNDLE DESTINATION bin COMPONENT tools)
+endif ()
