@@ -88,7 +88,7 @@ function(coral_graphics_install target)
     endif ()
   endif ()
   install(TARGETS ${target} ${ARGN}
-      RUNTIME DESTINATION bin
+      RUNTIME DESTINATION lib
       LIBRARY DESTINATION lib
       ARCHIVE DESTINATION lib)
 endfunction()
@@ -634,12 +634,23 @@ endif ()
 # include <backend/RHI.h> without changing its link line. The *archive* still stays an implementation
 # detail: `gpu` is a static library, so a client resolves the backend's symbols through it rather than
 # naming the target.
-target_link_libraries(${TARGET} PUBLIC ${BACKEND_TARGET})
+# The backend's objects are merged into this target, so the link is PRIVATE: an install export may not
+# name a target it does not install, and there is no backend archive to install. The include root is
+# published instead, because the facade's public headers include the RHI vocabulary
+# (`<coral/backend/...>`), so a consumer still compiles against the same tree the framework was built
+# from -- and against `include/` after installation.
+target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:${BACKEND_TARGET}>)
+target_include_directories(${TARGET} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/libs/backend/include>
+    $<INSTALL_INTERFACE:include>)
 
 # PUBLIC, and load-bearing: graphics/Paint.h includes <geometry/Color.h>, so every client of `graphics`
-# needs geometry's include directory to compile that header. A PRIVATE link would let this library build
-# and then break each consumer individually, which is the most confusing possible failure mode.
-target_link_libraries(${TARGET} PUBLIC geometry)
+# needs geometry's include directory to compile that header. Same shape as the backend above: PRIVATE
+# link (the objects are merged) plus a published include root.
+target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:geometry>)
+target_include_directories(${TARGET} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/libs/geometry/include>
+    $<INSTALL_INTERFACE:include>)
 
 # An explicit dependency, not just a link.
 #
@@ -1054,18 +1065,25 @@ if (CORAL_GRAPHICS_WITH_EFFECT)
   # The effect layer is part of the framework library: its objects are merged into `coral-graphics` so a
   # consumer of effects still links one name. Its platform nodes (`effect_win` and friends) are object
   # libraries too, and are pulled in here because a transitive object library does not contribute its
-  # objects by itself.
-  target_link_libraries(${TARGET} PRIVATE effect)
+  # objects by itself. The link dependencies of those objects are pulled in as BUILD_INTERFACE, so the
+  # install export never has to name a target that is not installed.
+  target_link_libraries(${TARGET} PRIVATE
+      $<BUILD_INTERFACE:effect>)
   if (TARGET effect_win)
-    target_link_libraries(${TARGET} PRIVATE effect_win)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_win>)
   elseif (TARGET effect_x11)
-    target_link_libraries(${TARGET} PRIVATE effect_x11)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_x11>)
   elseif (TARGET effect_wayland)
-    target_link_libraries(${TARGET} PRIVATE effect_wayland)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_wayland>)
   elseif (TARGET effect_android)
-    target_link_libraries(${TARGET} PRIVATE effect_android)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_android>)
   elseif (TARGET effect_apple)
-    target_link_libraries(${TARGET} PRIVATE effect_apple)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_apple>)
   endif ()
 endif ()
 

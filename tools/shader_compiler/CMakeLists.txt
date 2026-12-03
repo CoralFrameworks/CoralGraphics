@@ -30,7 +30,7 @@ target_include_directories(${TARGET}
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../libs/backend/src"
 )
 
-if (NOT TARGET backend)
+if (NOT TARGET coral-graphics AND NOT TARGET backend)
   message(FATAL_ERROR
       "shader_compiler needs the `backend` target, which the root CMakeLists defines. Add "
       "`add_subdirectory(libs/backend)` before `add_subdirectory(tools/shader_compiler)` in the root "
