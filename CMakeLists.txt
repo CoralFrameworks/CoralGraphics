@@ -821,7 +821,9 @@ endif ()
 # ==================================================================================================
 # The two layers ship as one package with one include tree, even though they are two targets: a
 # consumer should see `include/coral/gpu/` and `include/coral/backend/`, not two separate installations.
-coral_graphics_install(${TARGET} EXPORT CoralUITargets)
+coral_graphics_install(${TARGET})
+
+
 
 install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/codec DESTINATION include/coral)
 install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/gpu DESTINATION include/coral)
