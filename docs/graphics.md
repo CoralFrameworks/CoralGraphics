@@ -393,8 +393,7 @@ Use `ctest` in preference to invoking an executable directly. A suite that is bu
 called by hand, so the two look identical -- which is how the three graphics suites spent a long time being built and
 tested without `ctest` ever running them. `ctest -N` lists what the build actually claims to test.
 
-The developer probes, the pathops fuzzers and the canvas-shader generator are not part of the default
-build; turn them on with `-DCORAL_GRAPHICS_BUILD_DEV_TOOLS=ON`. The demos are the separate project in
+The pathops fuzzers build with `-DCORAL_BUILD_TESTS=ON`. The demos are the separate project in
 `examples/`.
 
 ### Installing

@@ -35,7 +35,7 @@ target_include_directories(graphics_demo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # `graphics` already carries the include paths and the third-party link dependencies as PUBLIC, so this
 # is the whole of what the demo needs to say about them.
-target_link_libraries(graphics_demo PRIVATE graphics)
+target_link_libraries(graphics_demo PRIVATE coral-graphics)
 
 set_target_properties(graphics_demo PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
@@ -46,7 +46,7 @@ set_target_properties(graphics_demo PROPERTIES
 # cannot.
 add_test(NAME graphics_demo_raster
     COMMAND graphics_demo
-        --resources "${CORALGRAPHICS_RESOURCES}"
+        --resources "${CORAL_GRAPHICS_RESOURCES}"
         --output "${CMAKE_BINARY_DIR}/graphics_demo.png")
 set_tests_properties(graphics_demo_raster PROPERTIES TIMEOUT 120)
 
@@ -64,7 +64,7 @@ set_tests_properties(graphics_demo_raster PROPERTIES TIMEOUT 120)
 # looking at the window. Exit code 77 means no Vulkan device, which is a skip rather than a failure.
 if (CORAL_BACKEND_SUPPORTS_VULKAN)
   add_executable(vulkan_demo vulkan_demo.cpp)
-  target_link_libraries(vulkan_demo PRIVATE graphics)
+  target_link_libraries(vulkan_demo PRIVATE coral-graphics)
   set_target_properties(vulkan_demo PROPERTIES
       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
   )
@@ -102,7 +102,7 @@ endif ()
 add_executable(lottie_player lottie_player.cpp)
 
 target_include_directories(lottie_player PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(lottie_player PRIVATE graphics)
+target_link_libraries(lottie_player PRIVATE coral-graphics)
 
 if (CORAL_LOTTIE_PLAYER_STUB)
   target_compile_definitions(lottie_player PRIVATE CORAL_LOTTIE_PLAYER_STUB=1)
@@ -131,13 +131,13 @@ set_target_properties(lottie_player PROPERTIES
 #   cmake -S examples -B out/examples -DCORAL_GRAPHICS_EXAMPLES_TOOLS=ON
 if (CORAL_GRAPHICS_EXAMPLES_TOOLS)
   add_executable(decode_dump tools/decode_dump.cpp)
-  target_link_libraries(decode_dump PRIVATE graphics)
+  target_link_libraries(decode_dump PRIVATE coral-graphics)
   set_target_properties(decode_dump PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
   # Shapes a string and reports the glyph ids, their advances and whether each has an outline. This is
   # what tells a shaping problem from a drawing problem when text comes out wrong.
   add_executable(shape_dump tools/shape_dump.cpp)
-  target_link_libraries(shape_dump PRIVATE graphics)
+  target_link_libraries(shape_dump PRIVATE coral-graphics)
   set_target_properties(shape_dump PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
   # Draws the same colour twice, once through a greyscale filter, and reports both pixels. This is what
@@ -145,16 +145,16 @@ if (CORAL_GRAPHICS_EXAMPLES_TOOLS)
   # headers, because the blend formulas live there: it checks this library's internals rather than
   # demonstrating its API.
   add_executable(blend_check tools/blend_check.cpp)
-  target_link_libraries(blend_check PRIVATE graphics)
+  target_link_libraries(blend_check PRIVATE coral-graphics)
   set_target_properties(blend_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
   add_executable(filter_dump tools/filter_dump.cpp)
-  target_link_libraries(filter_dump PRIVATE graphics)
+  target_link_libraries(filter_dump PRIVATE coral-graphics)
   set_target_properties(filter_dump PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
   # Draws a figure larger than a clip and reports where the ink landed, which is how a clip that
   # silently does nothing is told from one that works.
   add_executable(clip_dump tools/clip_dump.cpp)
-  target_link_libraries(clip_dump PRIVATE graphics)
+  target_link_libraries(clip_dump PRIVATE coral-graphics)
   set_target_properties(clip_dump PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 endif ()

@@ -300,29 +300,17 @@ row per backend.
 There is no macOS `graphics_demo`/`lottie_player`: those two are the Win32 and X11/Wayland window
 implementations, while `mac_demo` is the Cocoa counterpart.
 
-## Developer tools
+## Tests and fuzzers
 
-The probes (`effect_spike`, `field_probe`, `effect_orient_probe`) and the canvas-shader generator are
-not part of the default build:
-
-```sh
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCORAL_GRAPHICS_BUILD_DEV_TOOLS=ON
-cmake --build build --config Release --target effect_spike field_probe canvas_glsl_generator
-
-# macOS
-cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DCORAL_GRAPHICS_BUILD_DEV_TOOLS=ON
-cmake --build build -j8 --target effect_spike field_probe canvas_glsl_generator
-```
-
-The pathops and parser fuzzers build with `-DCORAL_BUILD_TESTS=ON` and live in `tests/fuzz/`.
+The suites build with `-DCORAL_BUILD_TESTS=ON`; the pathops and parser fuzzers live in `tests/fuzz/`
+and build in the same configuration.
 
 ## Using it as a subproject
 
 ```cmake
-add_subdirectory(CoralCore)      # provides utils and minilog
-add_subdirectory(Dependencies)   # provides png, z, yuv, gtest, ...
-add_subdirectory(CoralGraphics)  # provides graphics, backend, geometry, effect
-target_link_libraries(my_target PRIVATE graphics)
+add_subdirectory(CoralCore)      # provides coral-core and minilog
+add_subdirectory(CoralGraphics)  # provides coral-graphics (backend, geometry and effect are merged into it)
+target_link_libraries(my_target PRIVATE coral-graphics)
 ```
 
 As a subproject the framework does not build its tests unless the caller sets `CORAL_BUILD_TESTS`.

@@ -1,7 +1,7 @@
 # ==================================================================================================
 # CoralGraphics standalone dependencies
 # ==================================================================================================
-# Adds every target that the `graphics` and `effect` libraries name in their link lines, so that this
+# Adds every target that `coral-graphics` and its `effect` module name in their link lines, so that this
 # repository can be configured on its own:
 #
 #   cmake -S . -B build            # the framework: libraries + tests
@@ -29,7 +29,7 @@
 
 include_guard(GLOBAL)
 
-get_filename_component(CORALGRAPHICS_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+get_filename_component(CORAL_GRAPHICS_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 # ==================================================================================================
 # Feature switches
@@ -99,16 +99,16 @@ endif ()
 # resolved here but added after GoogleTest, so that this repository's bundled gtest wins over
 # CoralCore's copy (CoralCore's CMakeLists is guarded by `NOT TARGET gtest` too).
 set(_coral_core_dir "")
-if (NOT TARGET coral-core AND NOT TARGET utils)
+if (NOT TARGET coral-core)
   if (DEFINED CORAL_CORE_DIR AND EXISTS "${CORAL_CORE_DIR}/CMakeLists.txt")
     set(_coral_core_dir "${CORAL_CORE_DIR}")
-  elseif (EXISTS "${CORALGRAPHICS_REPO_DIR}/external/CoralCore/CMakeLists.txt")
-    set(_coral_core_dir "${CORALGRAPHICS_REPO_DIR}/external/CoralCore")
-  elseif (EXISTS "${CORALGRAPHICS_REPO_DIR}/../CoralCore/CMakeLists.txt")
-    set(_coral_core_dir "${CORALGRAPHICS_REPO_DIR}/../CoralCore")
+  elseif (EXISTS "${CORAL_GRAPHICS_REPO_DIR}/external/CoralCore/CMakeLists.txt")
+    set(_coral_core_dir "${CORAL_GRAPHICS_REPO_DIR}/external/CoralCore")
+  elseif (EXISTS "${CORAL_GRAPHICS_REPO_DIR}/../CoralCore/CMakeLists.txt")
+    set(_coral_core_dir "${CORAL_GRAPHICS_REPO_DIR}/../CoralCore")
   else ()
     message(FATAL_ERROR
-        "CoralGraphics needs CoralCore for its `utils` and `minilog` targets. Initialize the submodule "
+        "CoralGraphics needs CoralCore for `coral-core` and `minilog`. Initialize the submodule "
         "with 'scripts/bootstrap.sh' (scripts/bootstrap.ps1 on Windows), keep a sibling ../CoralCore checkout, "
         "pass -DCORAL_CORE_DIR=<path>, or add the CoralCore targets before CoralGraphics.")
   endif ()
@@ -125,8 +125,8 @@ if (CORAL_BUILD_TESTS AND NOT TARGET gtest)
     add_subdirectory("${CORAL_GTEST_DIR}" "${CMAKE_BINARY_DIR}/gtest")
   elseif (EXISTS "${CORAL_SHARED_THIRD_PARTY_DIR}/libgtest/coral/CMakeLists.txt")
     add_subdirectory("${CORAL_SHARED_THIRD_PARTY_DIR}/libgtest/coral" "${CMAKE_BINARY_DIR}/gtest")
-  elseif (EXISTS "${CORALGRAPHICS_REPO_DIR}/third_party/libgtest/coral/CMakeLists.txt")
-    add_subdirectory("${CORALGRAPHICS_REPO_DIR}/third_party/libgtest/coral" "${CMAKE_BINARY_DIR}/gtest")
+  elseif (EXISTS "${CORAL_GRAPHICS_REPO_DIR}/third_party/libgtest/coral/CMakeLists.txt")
+    add_subdirectory("${CORAL_GRAPHICS_REPO_DIR}/third_party/libgtest/coral" "${CMAKE_BINARY_DIR}/gtest")
   elseif (DEFINED _coral_core_dir AND EXISTS "${_coral_core_dir}/third_party/libgtest/coral/CMakeLists.txt")
     add_subdirectory("${_coral_core_dir}/third_party/libgtest/coral" "${CMAKE_BINARY_DIR}/gtest")
   endif ()
@@ -143,7 +143,7 @@ endif ()
 # ==================================================================================================
 # Adding CoralCore
 # ==================================================================================================
-if (NOT TARGET coral-core AND NOT TARGET utils)
+if (NOT TARGET coral-core)
   add_subdirectory("${_coral_core_dir}" "${CMAKE_BINARY_DIR}/coral-core")
 endif ()
 
@@ -155,8 +155,8 @@ endif ()
 if (NOT TARGET z)
   if (EXISTS "${CORAL_SHARED_THIRD_PARTY_DIR}/libz/coral/CMakeLists.txt")
     add_subdirectory("${CORAL_SHARED_THIRD_PARTY_DIR}/libz/coral" "${CMAKE_BINARY_DIR}/libz")
-  elseif (EXISTS "${CORALGRAPHICS_REPO_DIR}/third_party/libz/coral/CMakeLists.txt")
-    add_subdirectory("${CORALGRAPHICS_REPO_DIR}/third_party/libz/coral" "${CMAKE_BINARY_DIR}/libz")
+  elseif (EXISTS "${CORAL_GRAPHICS_REPO_DIR}/third_party/libz/coral/CMakeLists.txt")
+    add_subdirectory("${CORAL_GRAPHICS_REPO_DIR}/third_party/libz/coral" "${CMAKE_BINARY_DIR}/libz")
   endif ()
 
   if (NOT TARGET z)
@@ -172,9 +172,9 @@ if (CORAL_GRAPHICS_WITH_EFFECT AND NOT TARGET yuv)
   if (EXISTS "${CORAL_SHARED_THIRD_PARTY_DIR}/libyuv/CMakeLists.txt")
     add_subdirectory("${CORAL_SHARED_THIRD_PARTY_DIR}/libyuv" "${CMAKE_BINARY_DIR}/libyuv")
     set(_coral_yuv_include "${CORAL_SHARED_THIRD_PARTY_DIR}/libyuv/include")
-  elseif (EXISTS "${CORALGRAPHICS_REPO_DIR}/third_party/libyuv/CMakeLists.txt")
-    add_subdirectory("${CORALGRAPHICS_REPO_DIR}/third_party/libyuv" "${CMAKE_BINARY_DIR}/libyuv")
-    set(_coral_yuv_include "${CORALGRAPHICS_REPO_DIR}/third_party/libyuv/include")
+  elseif (EXISTS "${CORAL_GRAPHICS_REPO_DIR}/third_party/libyuv/CMakeLists.txt")
+    add_subdirectory("${CORAL_GRAPHICS_REPO_DIR}/third_party/libyuv" "${CMAKE_BINARY_DIR}/libyuv")
+    set(_coral_yuv_include "${CORAL_GRAPHICS_REPO_DIR}/third_party/libyuv/include")
   endif ()
 
   if (NOT TARGET yuv)
@@ -196,7 +196,7 @@ endif ()
 # ==================================================================================================
 # Everything below is vendored in this repository. `png` is the sentinel: when the application root has
 # already added this graph, every target below exists and the whole section does nothing.
-set(_coral_vendor "${CORALGRAPHICS_REPO_DIR}/third_party")
+set(_coral_vendor "${CORAL_GRAPHICS_REPO_DIR}/third_party")
 
 if (NOT TARGET png)
   if (NOT EXISTS "${_coral_vendor}/libpng/coral/CMakeLists.txt")
