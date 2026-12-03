@@ -7,9 +7,9 @@
  * Usage:  decode_dump <input> <output.png>
  */
 
-#include <graphics/Bitmap.h>
-#include <graphics/Data.h>
-#include <graphics/Image.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Data.h>
+#include <coral/graphics/Image.h>
 
 #include <cstdio>
 #include <fstream>

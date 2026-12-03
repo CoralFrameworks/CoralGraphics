@@ -35,17 +35,17 @@
 
 #include "demo_scene.h"
 
-#include <graphics/Bitmap.h>
-#include <graphics/Data.h>
-#include <graphics/Image.h>
-#include <graphics/Surface.h>
-#include <gpu/Surface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Data.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Surface.h>
+#include <coral/gpu/Surface.h>
 
-#include <backend/Types.h>
+#include <coral/backend/Types.h>
 
 #include <chrono>
 #include <cmath>
-#include <utils/JobSystem.h>
+#include <coral/utils/JobSystem.h>
 
 #include <cstdio>
 #include <cstdlib>

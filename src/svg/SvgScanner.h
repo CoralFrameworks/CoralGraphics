@@ -17,7 +17,7 @@
 #ifndef CORAL_GRAPHICS_SVG_SVGSCANNER_H
 #define CORAL_GRAPHICS_SVG_SVGSCANNER_H
 
-#include <geometry/Scalar.h>
+#include <coral/geometry/Scalar.h>
 
 #include <cctype>
 #include <cstdlib>

@@ -17,8 +17,8 @@
 #ifndef CORAL_GRAPHICS_GPU_COVERAGE_RECORD_H
 #define CORAL_GRAPHICS_GPU_COVERAGE_RECORD_H
 
-#include <gpu/DrawList.h>
-#include <graphics/Paint.h>
+#include <coral/gpu/DrawList.h>
+#include <coral/graphics/Paint.h>
 
 #include <algorithm>
 #include <utility>

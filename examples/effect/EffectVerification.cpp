@@ -16,9 +16,9 @@
 
 #include "EffectVerification.h"
 
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/TestPatternInputNode.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
 
 #include <algorithm>
 #include <cstdio>

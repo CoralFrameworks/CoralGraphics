@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <gpu/FrameClock.h>
+#include <coral/gpu/FrameClock.h>
 
 #include <gtest/gtest.h>
 

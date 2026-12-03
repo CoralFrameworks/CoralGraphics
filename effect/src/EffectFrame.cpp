@@ -16,7 +16,7 @@
 
 #include "EffectInternal.h"
 
-#include <effect/EffectFrame.h>
+#include <coral/effect/EffectFrame.h>
 
 namespace coral {
 

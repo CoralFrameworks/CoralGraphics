@@ -31,8 +31,8 @@
  * scoring scheme gets wrong without failing anything obvious.
  */
 
-#include <graphics/FontManager.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/FontManager.h>
+#include <coral/graphics/Typeface.h>
 
 #include <gtest/gtest.h>
 

@@ -25,15 +25,15 @@
  * has always followed: a machine without a graphics stack should report "not covered here", not "broken".
  */
 
-#include <effect/EffectEngine.h>
-#include <backend/ShaderCompiler.h>
-#include <effect/EffectPassNode.h>
-#include <effect/Fence.h>
-#include <effect/ImageInputNode.h>
-#include <effect/NullOutputNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/VideoFrameInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/backend/ShaderCompiler.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/Fence.h>
+#include <coral/effect/ImageInputNode.h>
+#include <coral/effect/NullOutputNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/VideoFrameInputNode.h>
 #include "effect/EffectRenderCore.h"
 
 #include <gtest/gtest.h>

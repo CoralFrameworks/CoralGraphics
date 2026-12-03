@@ -14,14 +14,14 @@
  * License.
  */
 
-#include <graphics/Canvas.h>
+#include <coral/graphics/Canvas.h>
 
 #include <private/graphics/CanvasBackend.h>
 #include <private/graphics/PictureData.h>
 
-#include <graphics/Font.h>
-#include <graphics/Image.h>
-#include <graphics/Picture.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Picture.h>
 #include <private/graphics/Blend.h>
 
 #include "pathops/pathops.h"

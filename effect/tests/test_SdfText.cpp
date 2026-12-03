@@ -22,18 +22,18 @@
  * outline, a shadow, a glow, a border -- a set of shader parameters instead of extra glyph draws.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/EffectTexture.h>
-#include <effect/TestPatternInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/EffectTexture.h>
+#include <coral/effect/TestPatternInputNode.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Font.h>
-#include <graphics/FontManager.h>
-#include <graphics/Path.h>
-#include <graphics/SdfGlyph.h>
-#include <gpu/Surface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/FontManager.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/SdfGlyph.h>
+#include <coral/gpu/Surface.h>
 
 #include <gtest/gtest.h>
 

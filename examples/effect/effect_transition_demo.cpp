@@ -50,13 +50,13 @@
 #include <thread>
 #include <vector>
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/NullOutputNode.h>
-#include <effect/VideoFrameInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/NullOutputNode.h>
+#include <coral/effect/VideoFrameInputNode.h>
 
 #if defined(_WIN32)
-#include <effect/platform/win/WindowsSwapChainOutputNode.h>
+#include <coral/effect/platform/win/WindowsSwapChainOutputNode.h>
 #include <windows.h>
 #endif
 

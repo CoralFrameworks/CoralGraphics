@@ -36,19 +36,19 @@ set, a compute dispatch, an explicit barrier. A client is never *required* to to
 
 **The dependency runs one way.** `gpu` depends on `backend`; `backend` knows nothing about `gpu` beyond
 the header directory it publishes, because a viewport is a value type both layers name. Adding a backend
-means adding a directory under `backend/` and a case in `backend/src/Device.cpp` - the facade does not
+means adding a directory under `backend/` and a case in `coral/backend/src/Device.cpp` - the facade does not
 change, which is the property that makes the facade worth having.
 
 `graphics::` is the third target and the odd one out: pure value types with no device and no dependency
 beyond `utils` - `Color`, `Size`, `Rect`, `Matrix`, `Point`, `Vector3` and the arithmetic over them. The
-facade's own public headers are written against it (`graphics/Paint.h` includes `<geometry/Color.h>`),
+facade's own public headers are written against it (`coral/graphics/Paint.h` includes `<coral/geometry/Color.h>`),
 which is why it lives at this root and why `graphics` links it `PUBLIC`: a client that includes
-`<graphics/Paint.h>` needs geometry's include directory to compile that header, not just this library's
+`<coral/graphics/Paint.h>` needs geometry's include directory to compile that header, not just this library's
 own translation units.
 
 Beware the one name collision this creates. `geometry` has a `graphics::Color` (four floats, a drawing
 colour) and the backend has its own `backend::Color` (four doubles, a clear colour). They are different
-types for different purposes, and code that can see both must qualify which it means. `graphics/Paint.h`
+types for different purposes, and code that can see both must qualify which it means. `coral/graphics/Paint.h`
 does exactly that.
 
 ---
@@ -58,7 +58,7 @@ does exactly that.
 ```
 CoralGraphics/
 ├── CMakeLists.txt                  # target `graphics`: the facade
-├── include/gpu/                    # the facade's public API - what clients include
+├── include/coral/gpu/                    # the facade's public API - what clients include
 │   ├── Context.h                   # Context, ContextConfiguration
 │   ├── Buffer.h                    # Buffer, VertexBuffer, IndexBuffer, UniformBuffer
 │   ├── Shader.h                    # Shader and its reflected bindings
@@ -71,9 +71,9 @@ CoralGraphics/
 │   ├── ContextState.h/.cpp         # the device a resource keeps alive; internal
 │   └── Types.cpp                   # result names
 ├── tests/                          # the facade's suite: needs a device, skips without one
-└── backend/                        # target `backend`: the implementation
+└── libs/backend/                        # target `backend`: the implementation
     ├── CMakeLists.txt
-    ├── include/backend/            # the RHI vocabulary
+    ├── libs/backend/include/coral/backend/            # the RHI vocabulary
     │   ├── RHI.h                   # umbrella header
     │   ├── Types.h                 # enums, pixel formats, extents, subresource ranges
     │   ├── Handles.h               # Handle<Tag> and HandlePool
@@ -111,7 +111,7 @@ CoralGraphics/
         └── fixtures/               # a real SPIR-V module for the translation tests
 
 geometry/             # target `geometry`, namespace `graphics::`
-├── include/geometry/               # the value types: Color, Size, Rect, Matrix, Point, Vector...
+├── include/coral/geometry/               # the value types: Color, Size, Rect, Matrix, Point, Vector...
 │   ├── Color.h                     # Color, ColorMatrix, BlendMode, YuvColorSpace
 │   ├── Matrix.h                    # Matrix, MatrixDecomposition
 │   ├── Rect.h, Point.h, Size.h     # TRect/TSize/TPoint templates and their Scalar aliases
@@ -127,11 +127,11 @@ graph.
 
 ### What lives where
 
-`include/graphics/` is what a client includes: the facade's value types, `Canvas`, `Surface`, `Path`, the colour and
+`include/coral/graphics/` is what a client includes: the facade's value types, `Canvas`, `Surface`, `Path`, the colour and
 codec APIs. It must not contain a native API type -- no `FT_Face`, no `png_structp`, no GL header -- so that changing how
 a format is decoded does not force every client to recompile.
 
-`include/gpu/` and `include/backend/` are the RHI's two layers, the facade and the vocabulary it is written in terms of,
+`include/coral/gpu/` and `libs/backend/include/coral/backend/` are the RHI's two layers, the facade and the vocabulary it is written in terms of,
 installed together so that `Context::device()` is usable. Neither may contain a native API type. The only native interop
 is `NativeTexture` / `NativeBuffer`, which carry a `void*` and a `void* context`, and `SurfaceDescriptor`, which carries
 `void*` handles for the platform window. That rule is what keeps a backend a build-time choice.
@@ -202,14 +202,14 @@ built with an allocator of its own and its documentation is explicit that a poin
 **Namespaces.** `gpu::` is the facade a client writes; `backend::` is the implementation underneath it:
 
 ```cpp
-#include <gpu/Context.h>          // what a client includes
+#include <coral/gpu/Context.h>          // what a client includes
 
 auto context = gpu::Context::create();
 auto vertices = context->createVertexBuffer(3, sizeof(Vertex), data);
 ```
 
 ```cpp
-#include <backend/RHI.h>          // for the operations the facade does not wrap
+#include <coral/backend/RHI.h>          // for the operations the facade does not wrap
 
 backend::Device* device = context->device();
 backend::DescriptorSetLayoutHandle layout = ...;
@@ -313,7 +313,7 @@ cmake --build build/default --target test_graphics test_backend test_geometry
 ```
 
 A caller that links `${TARGET} graphics` gets the backend's and geometry's include directories too, so
-reaching for `<backend/...>` or `<geometry/...>` needs no extra configuration. A caller that genuinely
+reaching for `<coral/backend/...>` or `<coral/geometry/...>` needs no extra configuration. A caller that genuinely
 wants only the implementation can link `backend` on its own.
 
 ### What the build guarantees
@@ -410,9 +410,9 @@ library's README at the prefix root. `graphics`, `geometry`, `codec`, `gpu` and 
 consumer adds `<prefix>/include` once and writes the include line the header itself implies:
 
 ```cpp
-#include <graphics/Canvas.h>
-#include <geometry/Point.h>
-#include <codec/ImageCodec.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/geometry/Point.h>
+#include <coral/codec/ImageCodec.h>
 ```
 
 **Nothing under `include/private/` or `src/` is installed.** The fifteen shared private
@@ -588,16 +588,16 @@ targets is a deliberate future change with a known shape rather than an oversigh
 ### Nothing had ever been built against the installed package
 
 Round 60 got `cmake --install` to finish. Nobody had asked the next question -- whether what it produces can be *used* --
-and it could not. A three-line program that includes `<geometry/Matrix.h>` and links `geometry.lib` failed on its first
+and it could not. A three-line program that includes `<coral/geometry/Matrix.h>` and links `geometry.lib` failed on its first
 include:
 
 ```
-build/stage/include/geometry/compiler.h(20): fatal error C1083:
+build/stage/include/coral/geometry/compiler.h(20): fatal error C1083:
   Cannot open include file: 'utils/unwindows.h'
 ```
 
 `libs/utils` installs a hand-maintained `DIST_HDRS` list rather than the `PUBLIC_HDRS` glob every other module installs,
-and the list was two entries short. `utils/unwindows.h` is included by `geometry/compiler.h`, which is a **public header
+and the list was two entries short. `utils/unwindows.h` is included by `coral/geometry/compiler.h`, which is a **public header
 of another module**, so the whole of `geometry` was uncompilable from the prefix. `utils/Path.h` was missing too, and is
 included by `coral/audio`'s sources.
 
@@ -965,7 +965,7 @@ requirements 5 and 6 describe them, and neither is enforced by the compiler, bec
   `SkDPoint` or an `SkPathOps`.
 - **No dependency on the layer above.** `gcms` reaches only for the standard library and its own headers. `pathops`
   reaches for the standard library and `geometry` -- which requirement 1 asks for by name -- and nothing else. A `gcms`
-  header that included `<graphics/ColorSpace.h>` would compile, and would quietly make the module unextractable.
+  header that included `<coral/graphics/ColorSpace.h>` would compile, and would quietly make the module unextractable.
 
 ```sh
 pwsh -File tools/check_modules.ps1
@@ -1334,7 +1334,7 @@ failure, because that is what a user would hit.
 `PlatformRunner` in that file is also the per-platform extension point: it is where a platform that
 needs something extra - an `NSView` on macOS, an `ANativeWindow` on Android - would say so.
 
-The SPIR-V fixture in `backend/tests/fixtures/` is a real compiler-produced module, not a hand-assembled
+The SPIR-V fixture in `coral/backend/tests/fixtures/` is a real compiler-produced module, not a hand-assembled
 one. Hand-assembling SPIR-V is a reliable way to make the translator fail for reasons that have nothing
 to do with the RHI, and a test that fails for the wrong reason is worse than no test.
 
@@ -1368,7 +1368,7 @@ numbers, and every one of them is re-runnable.
 | --- | --- | --- |
 | 1. RAII, stdlib, cross-platform CMake, no extra dependencies | 2 standalone `project()`s -- CoralGraphics and the examples project; 3 platform stub toolchains for building off their own platforms | root `ctest` 17/17, the examples project's demo checks, ClangCL 17/17, sanitized tree 17/17; `check_platforms.ps1` exits 0; `tools/{android,linux,mac}stub/` |
 | 2. shared non-public headers in `include/private/`, project-internal | 15 private headers: 10 in `private/graphics/`, 3 in `private/gcms/`, 2 in `private/pathops/` | a fresh `cmake --install` publishes **21 include directories and 27 archives with no graphics private header**. The only `private/` in the prefix is `private/minilog/`, which is `frameworks/CoralCore/modules/minilog`'s own |
-| 3. `include/codec` via libjpeg-turbo/libpng/libwebp; Android through the system | `include/codec/ImageCodec.h`; sources for JPEG, PNG, WebP, plus `AndroidCodec.cpp` and `PixelLayout.cpp` | the codecs are linked `PRIVATE` with `CORAL_GRAPHICS_HAS_*` defines; `AndroidCodec.cpp` is guarded by `CORAL_BUILD_FOR_ANDROID` and decodes through `BitmapFactory` over JNI, and the CMake notes record that `png`, `jpeg-static` and `webp` are *deliberately absent* on Android -- which is the point of that requirement |
+| 3. `include/codec` via libjpeg-turbo/libpng/libwebp; Android through the system | `include/coral/codec/ImageCodec.h`; sources for JPEG, PNG, WebP, plus `AndroidCodec.cpp` and `PixelLayout.cpp` | the codecs are linked `PRIVATE` with `CORAL_GRAPHICS_HAS_*` defines; `AndroidCodec.cpp` is guarded by `CORAL_BUILD_FOR_ANDROID` and decodes through `BitmapFactory` over JNI, and the CMake notes record that `png`, `jpeg-static` and `webp` are *deliberately absent* on Android -- which is the point of that requirement |
 | 4. fonts via harfbuzz/freetype, wrappers only | 5 sources under `src/font/` | both linked `PRIVATE` with `CORAL_GRAPHICS_HAS_HARFBUZZ`/`FREETYPE`; the CoreText half is absent and documented as absent in `Font.h` and `Typeface.h`, which is what the requirement asks for |
 | 5. skcms translated to `gcms`, RAII, no `Sk` prefixes | 3 sources under `src/gcms/`, 3 private headers | `namespace gcms` throughout; **no `Sk`-prefixed identifier exists** -- the eight `skcms` occurrences are all comments recording provenance, including the one saying the `Sk`/`skcms_` vocabulary was replaced |
 | 6. pathkit pathops reworked, own implementation | 5 sources under `src/pathops/`, 2 private headers | **no `pathkit` identifier appears anywhere** in the module or its headers, so nothing was copied wholesale; its 499-test suite passes |
@@ -1398,7 +1398,7 @@ Two sites were examined and **left alone**, deliberately:
   destructor and deleted copies, and the pointer is created through `createDevice(..., Device**)` -- a public API taking an
   out-parameter -- and read at more than a dozen sites. Changing the member type would ripple through that interface for no
   gain in safety.
-- `DeviceHandle` in `backend/tests/test_PlatformRunner.cpp` is the same shape: encapsulated, copy deleted, and it has to run
+- `DeviceHandle` in `coral/backend/tests/test_PlatformRunner.cpp` is the same shape: encapsulated, copy deleted, and it has to run
   `waitIdle()` before releasing.
 
 ---

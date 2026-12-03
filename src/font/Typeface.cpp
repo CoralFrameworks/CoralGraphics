@@ -13,9 +13,9 @@
  * License.
  */
 
-#include <graphics/Typeface.h>
+#include <coral/graphics/Typeface.h>
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 #include "FontContext.h"
 #include "PlatformGlyphRasterizer.h"

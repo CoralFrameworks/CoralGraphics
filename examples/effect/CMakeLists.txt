@@ -15,12 +15,17 @@
 #
 # The project is configured from examples/ (see the comment there); this file only declares targets.
 
+# The demos include the effect public headers (`<coral/effect/...>`). The framework target publishes
+# the facade's include root only, since effect is merged into the archive rather than being part of the
+# facade's public surface, so its include root is added once for every demo here.
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../../effect/include")
+
 # ==================================================================================================
 # The headless demo
 # ==================================================================================================
 # Its exit code 77 means "no GPU here", which CTest records as a skip rather than a failure.
 add_executable(effect_demo effect_engine_demo.cpp)
-target_link_libraries(effect_demo PRIVATE effect)
+target_link_libraries(effect_demo PRIVATE coral-graphics)
 set_target_properties(effect_demo PROPERTIES
     FOLDER Tests
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
@@ -37,7 +42,7 @@ set_tests_properties(effect_demo PROPERTIES
 # It measures the same graph the demos build, so it belongs beside them rather than in the module's
 # unit suite.
 add_executable(effect_benchmark effect_benchmark.cpp)
-target_link_libraries(effect_benchmark PRIVATE effect)
+target_link_libraries(effect_benchmark PRIVATE coral-graphics)
 set_target_properties(effect_benchmark PROPERTIES
     FOLDER Tests
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
@@ -60,7 +65,7 @@ endif ()
 # a skip -- the same contract the other GPU checks use.
 if (APPLE AND NOT IOS)
   add_executable(effect_mac_demo effect_mac_demo.cpp EffectVerification.cpp)
-  target_link_libraries(effect_mac_demo PRIVATE effect)
+  target_link_libraries(effect_mac_demo PRIVATE coral-graphics)
   set_target_properties(effect_mac_demo PROPERTIES
       FOLDER Tests
       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
@@ -82,7 +87,7 @@ if (WIN32 AND TARGET effect_win)
   # The sampler is user-mode stack sampling: `wpr`/`xperf` need an elevated kernel session, which an
   # ordinary shell does not have, and a frame-time question needs an answer anyway.
   add_executable(effect_window_demo effect_window_demo.cpp ThreadSampler.cpp)
-  target_link_libraries(effect_window_demo PRIVATE effect effect_win dbghelp)
+  target_link_libraries(effect_window_demo PRIVATE coral-graphics dbghelp)
   set_target_properties(effect_window_demo PROPERTIES
       FOLDER Tests
       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
@@ -96,7 +101,7 @@ if (WIN32 AND TARGET effect_win)
   # The preload/transition/hold demo: two video inputs into one pass, and the placeholder frame that
   # keeps the engine from having to guess what "preloaded but not started" means.
   add_executable(effect_transition_demo effect_transition_demo.cpp)
-  target_link_libraries(effect_transition_demo PRIVATE effect effect_win)
+  target_link_libraries(effect_transition_demo PRIVATE coral-graphics)
   set_target_properties(effect_transition_demo PROPERTIES
       FOLDER Tests
       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
@@ -121,7 +126,7 @@ endif ()
 # ==================================================================================================
 if (LINUX AND TARGET effect_x11)
   add_executable(effect_x11_demo effect_x11_demo.cpp)
-  target_link_libraries(effect_x11_demo PRIVATE effect effect_x11 ${X11_LIBRARIES})
+  target_link_libraries(effect_x11_demo PRIVATE coral-graphics ${X11_LIBRARIES})
   target_include_directories(effect_x11_demo PRIVATE ${X11_INCLUDE_DIR})
   set_target_properties(effect_x11_demo PROPERTIES
       FOLDER Tests
@@ -154,7 +159,7 @@ if (LINUX AND TARGET effect_wayland)
       "${WAYLAND_GEN_DIR}/xdg-shell-protocol.c"
   )
   target_include_directories(effect_wayland_demo PRIVATE ${WAYLAND_GEN_DIR} ${WAYLAND_INCLUDE_DIRS})
-  target_link_libraries(effect_wayland_demo PRIVATE effect effect_wayland ${WAYLAND_LIBRARIES})
+  target_link_libraries(effect_wayland_demo PRIVATE coral-graphics ${WAYLAND_LIBRARIES})
   set_target_properties(effect_wayland_demo PROPERTIES
       FOLDER Tests
       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin

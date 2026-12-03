@@ -21,12 +21,12 @@
 #include "svg/SvgFilter.h"
 #include "svg/SvgPresentation.h"
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Font.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Typeface.h>
 
 #include <memory>
 #include <optional>

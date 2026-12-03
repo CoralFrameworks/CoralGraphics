@@ -17,7 +17,7 @@
 #include "demo_options.h"
 #include "demo_scene.h"
 
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/WindowSurface.h>
 
 #include <X11/Xlib.h>
 #include <X11/keysym.h>

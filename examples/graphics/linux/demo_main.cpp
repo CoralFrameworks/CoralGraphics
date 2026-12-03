@@ -17,9 +17,9 @@
 #include "demo_options.h"
 #include "demo_scene.h"
 
-#include <gpu/Surface.h>
+#include <coral/gpu/Surface.h>
 
-#include <graphics/Bitmap.h>
+#include <coral/graphics/Bitmap.h>
 
 #include <chrono>
 #include <cstdio>

@@ -34,7 +34,7 @@
  * `isValid()` rather than looking for a throw.
  */
 
-#include <graphics/YUVAInfo.h>
+#include <coral/graphics/YUVAInfo.h>
 
 #include <gtest/gtest.h>
 

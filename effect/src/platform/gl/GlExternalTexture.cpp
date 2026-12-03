@@ -1,6 +1,6 @@
-#include <effect/platform/gl/GlExternalTexture.h>
+#include <coral/effect/platform/gl/GlExternalTexture.h>
 
-#include <backend/Device.h>
+#include <coral/backend/Device.h>
 
 #if defined(_WIN32)
 #include <windows.h>

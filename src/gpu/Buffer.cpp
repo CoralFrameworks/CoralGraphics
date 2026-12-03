@@ -13,10 +13,10 @@
  * the License.
  */
 
-#include <gpu/Buffer.h>
+#include <coral/gpu/Buffer.h>
 
-#include <backend/Device.h>
-#include <gpu/Context.h>
+#include <coral/backend/Device.h>
+#include <coral/gpu/Context.h>
 
 #include "ContextState.h"
 

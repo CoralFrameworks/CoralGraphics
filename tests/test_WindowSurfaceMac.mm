@@ -26,11 +26,11 @@
  * without a backend error. A headless machine skips, for the same reason the CADisplayLink test does.
  */
 
-#include <gpu/MetalDisplayLink.h>
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/MetalDisplayLink.h>
+#include <coral/gpu/WindowSurface.h>
 
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
 
 #include <gtest/gtest.h>
 

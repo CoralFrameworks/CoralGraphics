@@ -12,10 +12,10 @@ roles:
 ## Layout
 
 ```
-include/              the public headers: gpu/, graphics/, codec/, svg/, lottie/
+include/coral/        the public headers: graphics/, gpu/, codec/, svg/, lottie/
 src/                  the facade and renderer implementation
-backend/              the RHI and its Vulkan, Metal and OpenGL backends
-geometry/             the value types (include/geometry, src, tests) the facade is written against
+libs/backend/         the RHI and its Vulkan, Metal and OpenGL backends (internal)
+libs/geometry/        the value types the facade is written against (internal)
 shaders/              the canvas shader sources and their build
 tools/                maintenance, probe and shader-embedding tools
 tests/                the graphics test suite and fixtures

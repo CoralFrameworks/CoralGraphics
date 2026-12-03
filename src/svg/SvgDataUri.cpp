@@ -29,7 +29,7 @@
 
 #include "SvgScanner.h"
 
-#include <utils/Base64.h>
+#include <coral/utils/Base64.h>
 
 #include <string>
 #include <vector>

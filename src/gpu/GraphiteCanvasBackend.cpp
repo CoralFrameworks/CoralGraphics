@@ -47,14 +47,14 @@
  * `CanvasBackend::pixels` documents.
  */
 
-#include <backend/Types.h>
+#include <coral/backend/Types.h>
 
-#include <graphics/Enums.h>
-#include <graphics/Canvas.h>
-#include <graphics/SdfGlyph.h>
-#include <graphics/Paint.h>
-#include <graphics/Shader.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Enums.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/SdfGlyph.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Shader.h>
+#include <coral/graphics/Surface.h>
 #include <private/graphics/BlendMode.h>
 #include <private/graphics/CanvasBackend.h>
 #include <private/graphics/Flatten.h>
@@ -62,7 +62,7 @@
 #include <private/graphics/Rasterizer.h>
 #include <private/gpu/ContextImpl.h>
 
-#include <gpu/DrawList.h>
+#include <coral/gpu/DrawList.h>
 
 #include "BlendRouting.h"
 #include "CoverageRecord.h"

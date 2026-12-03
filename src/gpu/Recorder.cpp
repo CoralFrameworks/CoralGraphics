@@ -27,7 +27,7 @@
  * that piece, and the test beside it starts the threads.
  */
 
-#include <gpu/Recorder.h>
+#include <coral/gpu/Recorder.h>
 
 #include <private/gpu/ContextImpl.h>
 

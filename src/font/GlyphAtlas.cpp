@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/GlyphAtlas.h>
+#include <coral/graphics/GlyphAtlas.h>
 
 #include <algorithm>
 #include <cmath>

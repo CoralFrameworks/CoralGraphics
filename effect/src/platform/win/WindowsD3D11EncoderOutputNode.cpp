@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 The Coral Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,7 +23,7 @@
  * leaves the GPU.
  */
 
-#include <effect/platform/win/WindowsD3D11EncoderOutputNode.h>
+#include <coral/effect/platform/win/WindowsD3D11EncoderOutputNode.h>
 
 #include "effect/EffectInternal.h"
 #include "effect/EffectRenderCore.h"

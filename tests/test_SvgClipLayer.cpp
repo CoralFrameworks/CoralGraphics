@@ -27,9 +27,9 @@
  *     level of nesting until most of the drawing is gone.
  */
 
-#include <svg/Svg.h>
+#include <coral/svg/Svg.h>
 
-#include <graphics/Surface.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

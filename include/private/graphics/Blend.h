@@ -16,7 +16,7 @@
 #ifndef CORAL_GRAPHICS_BLEND_H
 #define CORAL_GRAPHICS_BLEND_H
 
-#include <graphics/Enums.h>
+#include <coral/graphics/Enums.h>
 #include <private/graphics/BlendMode.h>
 
 #include <cstdint>

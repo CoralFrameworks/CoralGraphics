@@ -25,7 +25,7 @@
  * a normal `RenderProgram`, which is what keeps this node on the same RHI path as every other pass.
  */
 
-#include <effect/platform/android/AndroidSurfaceOutputNode.h>
+#include <coral/effect/platform/android/AndroidSurfaceOutputNode.h>
 
 #include <android/data_space.h>
 #include <android/log.h>

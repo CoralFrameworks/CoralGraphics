@@ -38,11 +38,11 @@
  * checked-in PNG would fail for a reason that had nothing to do with generators.
  */
 
-#include <graphics/ImageGenerator.h>
+#include <coral/graphics/ImageGenerator.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Image.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <gtest/gtest.h>
 

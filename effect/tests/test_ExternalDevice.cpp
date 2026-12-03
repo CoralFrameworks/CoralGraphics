@@ -28,13 +28,13 @@
  * thread here.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/TestPatternInputNode.h>
-#include <effect/TextureOutputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
+#include <coral/effect/TextureOutputNode.h>
 
-#include <gpu/Surface.h>
+#include <coral/gpu/Surface.h>
 
 #include <gtest/gtest.h>
 

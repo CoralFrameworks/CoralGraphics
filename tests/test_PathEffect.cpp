@@ -37,8 +37,8 @@
  * summing and composing.
  */
 
-#include <graphics/PathEffect.h>
-#include <graphics/PathMeasure.h>
+#include <coral/graphics/PathEffect.h>
+#include <coral/graphics/PathMeasure.h>
 
 #include <gtest/gtest.h>
 

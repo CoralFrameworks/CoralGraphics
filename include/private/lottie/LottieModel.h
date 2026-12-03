@@ -19,12 +19,12 @@
 
 #include "lottie/LottieValue.h"
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
-#include <geometry/Matrix.h>
-#include <geometry/Point.h>
-#include <geometry/Rect.h>
-#include <geometry/Scalar.h>
+#include <coral/geometry/Matrix.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Rect.h>
+#include <coral/geometry/Scalar.h>
 
 #include <memory>
 #include <optional>

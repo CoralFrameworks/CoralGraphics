@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-#include <graphics/ImageGenerator.h>
+#include <coral/graphics/ImageGenerator.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <cstring>
 #include <fstream>

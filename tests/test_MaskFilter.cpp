@@ -39,7 +39,7 @@
  * blur. The properties above are what a caller depends on; the arithmetic is checked by the conservation test.
  */
 
-#include <graphics/MaskFilter.h>
+#include <coral/graphics/MaskFilter.h>
 
 #include <private/graphics/Mask.h>
 #include <private/graphics/MaskFilterInternal.h>

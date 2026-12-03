@@ -26,9 +26,9 @@
  * every time.
  */
 
-#include <lottie/Lottie.h>
+#include <coral/lottie/Lottie.h>
 
-#include <graphics/Surface.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

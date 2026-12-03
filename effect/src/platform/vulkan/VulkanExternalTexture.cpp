@@ -1,6 +1,6 @@
-#include <effect/platform/vulkan/VulkanExternalTexture.h>
+#include <coral/effect/platform/vulkan/VulkanExternalTexture.h>
 
-#include <backend/Device.h>
+#include <coral/backend/Device.h>
 
 #include <string>
 #include <unordered_map>

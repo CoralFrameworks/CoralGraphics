@@ -13,9 +13,9 @@
  * the License.
  */
 
-#include <graphics/ColorSpace.h>
+#include <coral/graphics/ColorSpace.h>
 
-#include <graphics/Data.h>
+#include <coral/graphics/Data.h>
 #include <private/graphics/IccProfile.h>
 
 #include "gcms/Gamut.h"

@@ -16,9 +16,9 @@
 
 #include "demo_scene.h"
 
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <geometry/Rect.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/geometry/Rect.h>
 
 #include <algorithm>
 #include <cmath>

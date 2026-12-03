@@ -25,9 +25,9 @@
  * gradient -- which still looks like a gradient, and is wrong in a way only a second shape reveals.
  */
 
-#include <svg/Svg.h>
+#include <coral/svg/Svg.h>
 
-#include <graphics/Surface.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

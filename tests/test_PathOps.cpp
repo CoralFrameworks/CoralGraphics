@@ -28,8 +28,8 @@
 #include "pathops/Curve.h"
 #include "pathops/pathops.h"
 
-#include <geometry/Point.h>
-#include <geometry/Rect.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Rect.h>
 
 #include <gtest/gtest.h>
 

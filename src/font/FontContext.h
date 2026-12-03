@@ -16,7 +16,7 @@
 #ifndef CORAL_GRAPHICS_FONT_FONT_CONTEXT_H
 #define CORAL_GRAPHICS_FONT_FONT_CONTEXT_H
 
-#include <graphics/Typeface.h>
+#include <coral/graphics/Typeface.h>
 
 #include <ft2build.h>
 #include FT_FREETYPE_H

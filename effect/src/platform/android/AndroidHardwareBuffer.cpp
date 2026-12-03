@@ -1,4 +1,4 @@
-#include <effect/platform/android/AndroidHardwareBuffer.h>
+#include <coral/effect/platform/android/AndroidHardwareBuffer.h>
 
 
 #include <dlfcn.h>

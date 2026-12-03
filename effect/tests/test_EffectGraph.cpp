@@ -25,11 +25,11 @@
  * decides whether a graph *can* run, and it should be testable on a machine with no graphics stack.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectInputNode.h>
-#include <effect/EffectNode.h>
-#include <effect/EffectOutputNode.h>
-#include <effect/EffectPassNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectInputNode.h>
+#include <coral/effect/EffectNode.h>
+#include <coral/effect/EffectOutputNode.h>
+#include <coral/effect/EffectPassNode.h>
 
 #include <gtest/gtest.h>
 

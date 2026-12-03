@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <graphics/ColorFilter.h>
+#include <coral/graphics/ColorFilter.h>
 
 #include <algorithm>
 #include <cmath>

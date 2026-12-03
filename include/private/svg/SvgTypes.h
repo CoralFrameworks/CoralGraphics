@@ -17,12 +17,12 @@
 #ifndef CORAL_GRAPHICS_SVG_SVG_TYPES_H
 #define CORAL_GRAPHICS_SVG_SVG_TYPES_H
 
-#include <geometry/Color.h>
-#include <geometry/Matrix.h>
-#include <geometry/Point.h>
-#include <geometry/Rect.h>
-#include <geometry/Scalar.h>
-#include <graphics/Path.h>
+#include <coral/geometry/Color.h>
+#include <coral/geometry/Matrix.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Rect.h>
+#include <coral/geometry/Scalar.h>
+#include <coral/graphics/Path.h>
 
 #include <cstdint>
 #include <optional>

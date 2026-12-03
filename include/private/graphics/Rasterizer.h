@@ -18,8 +18,8 @@
 
 #include "Flatten.h"
 
-#include <graphics/Enums.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Enums.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <algorithm>
 #include <cstdint>

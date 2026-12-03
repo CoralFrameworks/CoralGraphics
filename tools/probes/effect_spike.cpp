@@ -47,15 +47,15 @@
  *   build/Debug/effect_spike.exe
  */
 
-#include <backend/RHI.h>
+#include <coral/backend/RHI.h>
 
-#include <gpu/Surface.h>
+#include <coral/gpu/Surface.h>
 
-#include <graphics/Canvas.h>
-#include <graphics/Color.h>
-#include <graphics/Paint.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Color.h>
+#include <coral/graphics/Paint.h>
 
-#include <geometry/Rect.h>
+#include <coral/geometry/Rect.h>
 
 #include <cmath>
 #include <cstdio>

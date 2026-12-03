@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 The Coral Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,7 +38,7 @@
 #undef True
 #undef False
 
-#include <effect/platform/linux/LinuxX11OutputNode.h>
+#include <coral/effect/platform/linux/LinuxX11OutputNode.h>
 
 #include <algorithm>
 #include <iterator>

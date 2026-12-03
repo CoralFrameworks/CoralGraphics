@@ -19,8 +19,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/RHI.h>
-#include <utils/Assert.h>
+#include <coral/backend/RHI.h>
+#include <coral/utils/Assert.h>
 
 namespace test {
 

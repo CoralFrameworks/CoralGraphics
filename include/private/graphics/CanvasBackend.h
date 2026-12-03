@@ -17,19 +17,19 @@
 #ifndef CORAL_GRAPHICS_PRIVATE_CANVAS_BACKEND_H
 #define CORAL_GRAPHICS_PRIVATE_CANVAS_BACKEND_H
 
-#include <graphics/Bitmap.h>
-#include <graphics/Enums.h>
-#include <graphics/ExternalImage.h>
-#include <graphics/Paint.h>
-#include <graphics/SamplingOptions.h>
-#include <graphics/Path.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Enums.h>
+#include <coral/graphics/ExternalImage.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/SamplingOptions.h>
+#include <coral/graphics/Path.h>
 
-#include <geometry/Color.h>
-#include <geometry/Point.h>
-#include <geometry/Rect.h>
+#include <coral/geometry/Color.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Rect.h>
 #include <private/graphics/Flatten.h>
 
-#include <gpu/DrawList.h>
+#include <coral/gpu/DrawList.h>
 
 #include <cstdint>
 #include <memory>

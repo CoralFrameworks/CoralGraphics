@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 The Coral Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,7 +29,7 @@
 #include <wayland-client.h>
 #include <wayland-egl.h>
 
-#include <effect/platform/linux/LinuxWaylandOutputNode.h>
+#include <coral/effect/platform/linux/LinuxWaylandOutputNode.h>
 
 #include <algorithm>
 #include <iterator>

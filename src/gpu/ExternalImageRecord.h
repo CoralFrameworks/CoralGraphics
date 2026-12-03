@@ -17,9 +17,9 @@
 #ifndef CORAL_GPU_EXTERNAL_IMAGE_RECORD_H
 #define CORAL_GPU_EXTERNAL_IMAGE_RECORD_H
 
-#include <gpu/DrawList.h>
+#include <coral/gpu/DrawList.h>
 
-#include <graphics/Paint.h>
+#include <coral/graphics/Paint.h>
 
 #include <algorithm>
 

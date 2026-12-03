@@ -25,11 +25,11 @@
  * the document asked for.
  */
 
-#include <graphics/Shader.h>
-#include <graphics/Surface.h>
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
+#include <coral/graphics/Shader.h>
+#include <coral/graphics/Surface.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
 
 #include <gtest/gtest.h>
 

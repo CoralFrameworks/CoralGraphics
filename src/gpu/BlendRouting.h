@@ -17,7 +17,7 @@
 #ifndef CORAL_GRAPHICS_GPU_BLEND_ROUTING_H
 #define CORAL_GRAPHICS_GPU_BLEND_ROUTING_H
 
-#include <graphics/Enums.h>
+#include <coral/graphics/Enums.h>
 
 #include <cstdint>
 

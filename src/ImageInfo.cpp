@@ -13,7 +13,7 @@
  * License.
  */
 
-#include <graphics/ImageInfo.h>
+#include <coral/graphics/ImageInfo.h>
 
 #include <limits>
 #include <utility>

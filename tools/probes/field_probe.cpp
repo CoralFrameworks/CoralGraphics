@@ -32,13 +32,13 @@
  * Run it from the build directory: `./graphics/field_probe` (Debug or Release).
  */
 
-#include <gpu/Surface.h>
+#include <coral/gpu/Surface.h>
 
-#include <geometry/Rect.h>
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
+#include <coral/geometry/Rect.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
 
-#include <utils/JobSystem.h>
+#include <coral/utils/JobSystem.h>
 
 #include <cstdio>
 #include <memory>

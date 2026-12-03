@@ -31,9 +31,9 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 
-#include <effect/platform/android/AndroidHardwareBufferOutputNode.h>
+#include <coral/effect/platform/android/AndroidHardwareBufferOutputNode.h>
 
-#include <effect/platform/android/AndroidHardwareBuffer.h>
+#include <coral/effect/platform/android/AndroidHardwareBuffer.h>
 
 #include "effect/EffectInternal.h"
 #include "effect/EffectRenderCore.h"

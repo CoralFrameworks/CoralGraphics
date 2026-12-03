@@ -16,7 +16,7 @@
 #ifndef CORAL_GRAPHICS_CODEC_INTERNAL_H
 #define CORAL_GRAPHICS_CODEC_INTERNAL_H
 
-#include <graphics/ImageCodec.h>
+#include <coral/graphics/ImageCodec.h>
 
 #include <optional>
 #include <string>

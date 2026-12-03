@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-#include <graphics/ImageFilter.h>
+#include <coral/graphics/ImageFilter.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <algorithm>
 #include <cmath>

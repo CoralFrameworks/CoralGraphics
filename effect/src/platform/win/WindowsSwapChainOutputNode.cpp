@@ -22,7 +22,7 @@
  * Vulkan backend because both realise `defaultFramebufferView()` as "the acquired swapchain image".
  */
 
-#include <effect/platform/win/WindowsSwapChainOutputNode.h>
+#include <coral/effect/platform/win/WindowsSwapChainOutputNode.h>
 
 #include "effect/EffectInternal.h"
 #include "effect/EffectRenderCore.h"

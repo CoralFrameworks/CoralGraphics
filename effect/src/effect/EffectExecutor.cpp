@@ -23,8 +23,8 @@
  */
 
 #include "EffectExecutor.h"
-#include <backend/ShaderCompiler.h>
-#include <backend/TestHooks.h>
+#include <coral/backend/ShaderCompiler.h>
+#include <coral/backend/TestHooks.h>
 
 #include <algorithm>
 #include <chrono>

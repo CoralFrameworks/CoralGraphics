@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and limitations under the License.
  */
 
-#include <graphics/FontManager.h>
+#include <coral/graphics/FontManager.h>
 
-#include <graphics/Typeface.h>
+#include <coral/graphics/Typeface.h>
 
 #include <algorithm>
 #include <cctype>

@@ -31,14 +31,14 @@
  * renderer and GPU device.
  */
 
-#include <lottie/Lottie.h>
+#include <coral/lottie/Lottie.h>
 
-#include <backend/Types.h>
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Pixmap.h>
-#include <gpu/Surface.h>
-#include <gpu/WindowSurface.h>
+#include <coral/backend/Types.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/gpu/Surface.h>
+#include <coral/gpu/WindowSurface.h>
 
 #include "xdg-shell-client-protocol.h"
 

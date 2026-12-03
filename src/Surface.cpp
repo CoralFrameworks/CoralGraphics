@@ -13,7 +13,7 @@
  * License.
  */
 
-#include <graphics/Surface.h>
+#include <coral/graphics/Surface.h>
 
 #include <minilog/log.h>
 

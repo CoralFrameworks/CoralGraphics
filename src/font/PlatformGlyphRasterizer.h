@@ -17,7 +17,7 @@
 #ifndef CORAL_GRAPHICS_FONT_PLATFORMGLYPHRASTERIZER_H
 #define CORAL_GRAPHICS_FONT_PLATFORMGLYPHRASTERIZER_H
 
-#include <graphics/Typeface.h>
+#include <coral/graphics/Typeface.h>
 
 #include <cstdint>
 #include <string>

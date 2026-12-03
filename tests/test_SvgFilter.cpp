@@ -31,8 +31,8 @@
 
 #include "svg/SvgFilter.h"
 
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
 
 #include <gtest/gtest.h>
 

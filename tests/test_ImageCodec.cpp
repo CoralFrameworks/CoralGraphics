@@ -24,9 +24,9 @@
  * a decoder that produces a nice picture from a good file is the easy half.
  */
 
-#include <graphics/ImageCodec.h>
+#include <coral/graphics/ImageCodec.h>
 
-#include <graphics/ImageInfo.h>
+#include <coral/graphics/ImageInfo.h>
 
 // For `codec_internal::argb8888ToRgba`, which is the part of the Android decode path that a type-check cannot reach.
 // It lives in `include/private/` because it is internal -- but it is compiled on every platform precisely so that these

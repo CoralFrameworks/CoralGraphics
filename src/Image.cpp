@@ -13,9 +13,9 @@
  * License.
  */
 
-#include <graphics/Image.h>
+#include <coral/graphics/Image.h>
 
-#include <graphics/ImageCodec.h>
+#include <coral/graphics/ImageCodec.h>
 
 #include <utility>
 

@@ -38,9 +38,9 @@
 #include <private/graphics/EdgeCoverage.h>
 #include <private/graphics/Rasterizer.h>
 
-#include <graphics/Bitmap.h>
-#include <graphics/Enums.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Enums.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <gtest/gtest.h>
 

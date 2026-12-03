@@ -13,7 +13,7 @@
  * and limitations under the License.
  */
 
-#include <graphics/Pixmap.h>
+#include <coral/graphics/Pixmap.h>
 
 #include <algorithm>
 #include <cmath>

@@ -6,10 +6,10 @@
 
 #include <benchmark/benchmark.h>
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectPassNode.h>
-#include <effect/ReadbackOutputNode.h>
-#include <effect/VideoFrameInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/ReadbackOutputNode.h>
+#include <coral/effect/VideoFrameInputNode.h>
 
 #include <cstdint>
 #include <memory>

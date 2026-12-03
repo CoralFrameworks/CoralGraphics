@@ -17,9 +17,9 @@
 #ifndef CORAL_GRAPHICS_LOTTIE_LOTTIE_VALUE_H
 #define CORAL_GRAPHICS_LOTTIE_LOTTIE_VALUE_H
 
-#include <geometry/Color.h>
-#include <geometry/Point.h>
-#include <geometry/Scalar.h>
+#include <coral/geometry/Color.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Scalar.h>
 
 #include <algorithm>
 #include <cmath>

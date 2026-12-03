@@ -13,7 +13,7 @@
  * License.
  */
 
-#include <graphics/TextBlob.h>
+#include <coral/graphics/TextBlob.h>
 
 #include <algorithm>
 

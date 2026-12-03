@@ -7,10 +7,10 @@
  * Usage:  shape_dump <font> <text>
  */
 
-#include <graphics/Font.h>
-#include <graphics/Path.h>
-#include <graphics/TextBlob.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/TextBlob.h>
+#include <coral/graphics/Typeface.h>
 
 #include <cstdio>
 #include <string>

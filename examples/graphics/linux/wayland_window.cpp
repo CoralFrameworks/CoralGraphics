@@ -19,7 +19,7 @@
 
 #include "xdg-shell-client-protocol.h"
 
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/WindowSurface.h>
 
 #include <wayland-client.h>
 #include <wayland-egl.h>

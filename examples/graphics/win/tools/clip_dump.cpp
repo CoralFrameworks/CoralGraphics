@@ -5,13 +5,13 @@
  * Usage:  clip_dump <output.png>
  */
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Data.h>
-#include <graphics/Image.h>
-#include <graphics/Paint.h>
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Data.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
 
 #include <cstdio>
 #include <fstream>

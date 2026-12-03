@@ -17,14 +17,14 @@
 #ifndef CORAL_GPU_CONTEXT_IMPL_H
 #define CORAL_GPU_CONTEXT_IMPL_H
 
-#include <gpu/Types.h>
+#include <coral/gpu/Types.h>
 
-#include <backend/Device.h>
-#include <backend/Handles.h>
-#include <backend/Types.h>
-#include <backend/Validation.h>
+#include <coral/backend/Device.h>
+#include <coral/backend/Handles.h>
+#include <coral/backend/Types.h>
+#include <coral/backend/Validation.h>
 
-#include <graphics/Bitmap.h>
+#include <coral/graphics/Bitmap.h>
 
 #include <cstdint>
 #include <memory>

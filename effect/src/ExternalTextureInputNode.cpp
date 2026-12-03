@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <effect/ExternalTextureInputNode.h>
+#include <coral/effect/ExternalTextureInputNode.h>
 
 #include "effect/EffectRenderCore.h"
 

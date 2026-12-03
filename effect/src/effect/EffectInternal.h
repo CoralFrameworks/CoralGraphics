@@ -28,16 +28,16 @@
  * headers (`EffectRenderCore.h`), which are included by the translation units that own the device.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectFrame.h>
-#include <effect/EffectInputNode.h>
-#include <effect/EffectNode.h>
-#include <effect/EffectOutputNode.h>
-#include <effect/EffectPassNode.h>
-#include <effect/EffectShader.h>
-#include <effect/EffectTexture.h>
-#include <effect/EffectTypes.h>
-#include <effect/Fence.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectFrame.h>
+#include <coral/effect/EffectInputNode.h>
+#include <coral/effect/EffectNode.h>
+#include <coral/effect/EffectOutputNode.h>
+#include <coral/effect/EffectPassNode.h>
+#include <coral/effect/EffectShader.h>
+#include <coral/effect/EffectTexture.h>
+#include <coral/effect/EffectTypes.h>
+#include <coral/effect/Fence.h>
 
 #include "effect/ShaderCacheWatch.h"
 

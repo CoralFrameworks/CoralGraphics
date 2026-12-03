@@ -35,11 +35,11 @@
 
 #include "test_asserts.h"
 
-#include <backend/Device.h>
-#include <gpu/Buffer.h>
-#include <gpu/Context.h>
-#include <gpu/Shader.h>
-#include <gpu/Types.h>
+#include <coral/backend/Device.h>
+#include <coral/gpu/Buffer.h>
+#include <coral/gpu/Context.h>
+#include <coral/gpu/Shader.h>
+#include <coral/gpu/Types.h>
 
 #include <cstdint>
 #include <cstdio>

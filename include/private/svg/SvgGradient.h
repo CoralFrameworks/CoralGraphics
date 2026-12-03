@@ -19,7 +19,7 @@
 
 #include "svg/SvgTypes.h"
 
-#include <graphics/Shader.h>
+#include <coral/graphics/Shader.h>
 
 #include <memory>
 #include <optional>

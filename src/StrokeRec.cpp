@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and limitations under the License.
  */
 
-#include <graphics/StrokeRec.h>
+#include <coral/graphics/StrokeRec.h>
 
-#include <graphics/Path.h>
+#include <coral/graphics/Path.h>
 
 #include <private/graphics/Flatten.h>
 #include <private/graphics/StrokeOptions.h>

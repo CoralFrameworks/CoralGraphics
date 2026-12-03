@@ -55,8 +55,8 @@
 
 #include "EffectVerification.h"
 
-#include <backend/Device.h>
-#include <effect/EffectTypes.h>
+#include <coral/backend/Device.h>
+#include <coral/effect/EffectTypes.h>
 
 #include <cstdio>
 #include <cstring>

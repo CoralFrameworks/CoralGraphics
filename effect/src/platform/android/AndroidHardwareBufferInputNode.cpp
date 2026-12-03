@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <effect/platform/android/AndroidHardwareBufferInputNode.h>
+#include <coral/effect/platform/android/AndroidHardwareBufferInputNode.h>
 
 #include "effect/EffectRenderCore.h"
 

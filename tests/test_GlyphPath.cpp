@@ -35,8 +35,8 @@
  * depend on what the host machine happens to have installed.
  */
 
-#include <graphics/Path.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Typeface.h>
 
 #include <gtest/gtest.h>
 

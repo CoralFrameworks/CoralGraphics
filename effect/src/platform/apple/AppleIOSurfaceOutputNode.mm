@@ -23,7 +23,7 @@
  * iOS the 2D texture is the surface, so there is nothing to push. The CPU never touches the pixels.
  */
 
-#include <effect/platform/apple/AppleIOSurfaceOutputNode.h>
+#include <coral/effect/platform/apple/AppleIOSurfaceOutputNode.h>
 
 #include "AppleIOSurfaceGL.h"
 #include "effect/EffectInternal.h"

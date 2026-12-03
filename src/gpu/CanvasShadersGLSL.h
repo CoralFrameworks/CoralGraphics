@@ -30,7 +30,7 @@
 #ifndef CORAL_GPU_CANVAS_SHADERS_GLSL_H
 #define CORAL_GPU_CANVAS_SHADERS_GLSL_H
 
-#include <backend/Descriptors.h>
+#include <coral/backend/Descriptors.h>
 
 #include <cstddef>
 #include <cstdint>

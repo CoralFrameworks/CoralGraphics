@@ -27,8 +27,8 @@
  * rather than exactly -- a circle measured as a polyline is very slightly shorter than the circle.
  */
 
-#include <graphics/Path.h>
-#include <graphics/PathMeasure.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/PathMeasure.h>
 
 #include <gtest/gtest.h>
 

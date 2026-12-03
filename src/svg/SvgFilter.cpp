@@ -45,10 +45,10 @@
 
 #include "svg/SvgFilter.h"
 
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
 
 #include <algorithm>
 #include <array>

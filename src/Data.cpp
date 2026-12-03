@@ -13,7 +13,7 @@
  * License.
  */
 
-#include <graphics/Data.h>
+#include <coral/graphics/Data.h>
 
 #include <algorithm>
 #include <cstring>

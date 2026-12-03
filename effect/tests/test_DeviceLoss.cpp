@@ -21,9 +21,9 @@
  * retries exactly once. The test needs the internal OutputRuntime, so only this target sees src/.
  */
 
-#include <effect/EffectEngine.h>
-#include <effect/EffectOutputNode.h>
-#include <effect/TestPatternInputNode.h>
+#include <coral/effect/EffectEngine.h>
+#include <coral/effect/EffectOutputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
 
 #include "effect/EffectRenderCore.h"
 

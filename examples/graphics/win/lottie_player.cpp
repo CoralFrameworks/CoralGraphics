@@ -60,12 +60,12 @@
  * duration of the drag.
  */
 
-#include <lottie/Lottie.h>
+#include <coral/lottie/Lottie.h>
 
-#include <backend/Types.h>
-#include <graphics/Pixmap.h>
-#include <graphics/Surface.h>
-#include <gpu/WindowSurface.h>
+#include <coral/backend/Types.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/graphics/Surface.h>
+#include <coral/gpu/WindowSurface.h>
 
 #include <algorithm>
 #include <chrono>

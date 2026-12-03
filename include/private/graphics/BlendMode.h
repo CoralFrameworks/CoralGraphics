@@ -15,7 +15,7 @@
 #ifndef CORAL_PRIVATE_GRAPHICS_BLEND_MODE_H
 #define CORAL_PRIVATE_GRAPHICS_BLEND_MODE_H
 
-#include <geometry/Color.h>
+#include <coral/geometry/Color.h>
 
 #include <algorithm>
 #include <cmath>

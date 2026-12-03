@@ -21,7 +21,7 @@
  * the cheapest possible input, which is exactly what a pixel test wants.
  */
 
-#include <effect/TestPatternInputNode.h>
+#include <coral/effect/TestPatternInputNode.h>
 
 #include "EffectInternal.h"
 #include "EffectRenderCore.h"

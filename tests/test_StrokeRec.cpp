@@ -29,8 +29,8 @@
  * the canvas tests, and what this file is responsible for is passing the width through and reporting what happened.
  */
 
-#include <graphics/Path.h>
-#include <graphics/StrokeRec.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/StrokeRec.h>
 
 #include <gtest/gtest.h>
 

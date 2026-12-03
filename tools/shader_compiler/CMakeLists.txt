@@ -27,13 +27,13 @@ set(TARGET shader_compiler)
 add_executable(${TARGET} shader_compiler.cpp)
 
 target_include_directories(${TARGET}
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../backend/src"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../libs/backend/src"
 )
 
-if (NOT TARGET backend)
+if (NOT TARGET coral-graphics AND NOT TARGET backend)
   message(FATAL_ERROR
       "shader_compiler needs the `backend` target, which the root CMakeLists defines. Add "
-      "`add_subdirectory(backend)` before `add_subdirectory(tools/shader_compiler)` in the root "
+      "`add_subdirectory(libs/backend)` before `add_subdirectory(tools/shader_compiler)` in the root "
       "CMakeLists, or configure with -DCORAL_BACKEND_SUPPORTS_SHADERC=OFF to skip the tool entirely.")
 endif ()
 
@@ -45,4 +45,9 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Tools)
 # installing) the rest of the tree it links against:
 #
 #   cmake --install <build> --component tools
-install(TARGETS ${TARGET} RUNTIME DESTINATION bin BUNDLE DESTINATION bin COMPONENT tools)
+# Build-time tool: it is not part of a program's runtime, so it is installed only when asked for (the
+# `tools` component), not by a plain `cmake --install`.
+option(CORAL_GRAPHICS_INSTALL_SHADER_COMPILER "Install the shader_compiler host tool" OFF)
+if (CORAL_GRAPHICS_INSTALL_SHADER_COMPILER)
+  install(TARGETS ${TARGET} RUNTIME DESTINATION bin BUNDLE DESTINATION bin COMPONENT tools)
+endif ()

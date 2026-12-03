@@ -34,11 +34,11 @@
  * each of them is a bug that shows up as text drawn slightly wrong rather than as a crash.
  */
 
-#include <graphics/Font.h>
-#include <graphics/FontMetrics.h>
-#include <graphics/FontStyle.h>
-#include <graphics/TextBlob.h>
-#include <graphics/Typeface.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/FontMetrics.h>
+#include <coral/graphics/FontStyle.h>
+#include <coral/graphics/TextBlob.h>
+#include <coral/graphics/Typeface.h>
 
 #include <gtest/gtest.h>
 

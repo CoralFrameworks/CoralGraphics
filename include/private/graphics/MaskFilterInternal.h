@@ -17,7 +17,7 @@
 #ifndef CORAL_PRIVATE_GRAPHICS_MASK_FILTER_INTERNAL_H
 #define CORAL_PRIVATE_GRAPHICS_MASK_FILTER_INTERNAL_H
 
-#include <graphics/MaskFilter.h>
+#include <coral/graphics/MaskFilter.h>
 #include <private/graphics/Mask.h>
 
 /**

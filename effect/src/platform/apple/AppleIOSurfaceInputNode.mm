@@ -22,7 +22,7 @@
  * one GPU blit on macOS. The producer's surface is retained by the queue, not copied.
  */
 
-#include <effect/platform/apple/AppleIOSurfaceInputNode.h>
+#include <coral/effect/platform/apple/AppleIOSurfaceInputNode.h>
 
 #include "AppleIOSurfaceGL.h"
 #include "effect/EffectRenderCore.h"

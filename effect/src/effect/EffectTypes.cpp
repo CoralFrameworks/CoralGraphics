@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <effect/EffectTypes.h>
+#include <coral/effect/EffectTypes.h>
 
 namespace coral {
 

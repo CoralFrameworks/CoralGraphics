@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-#include <graphics/Picture.h>
+#include <coral/graphics/Picture.h>
 
-#include <graphics/Canvas.h>
-#include <graphics/PictureRecorder.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/PictureRecorder.h>
 #include <private/graphics/PictureData.h>
 
 #include <atomic>

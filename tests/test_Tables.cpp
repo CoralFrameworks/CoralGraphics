@@ -25,8 +25,8 @@
  * fail here -- it would fail somewhere else, later, with the bytes of whatever followed.
  */
 
-#include <graphics/ColorTable.h>
-#include <graphics/DataTable.h>
+#include <coral/graphics/ColorTable.h>
+#include <coral/graphics/DataTable.h>
 
 #include <gtest/gtest.h>
 

@@ -41,32 +41,32 @@
  * nothing. The budget is stated where the comparison is.
  */
 
-#include <gpu/DrawList.h>
-#include <gpu/Layer.h>
+#include <coral/gpu/DrawList.h>
+#include <coral/gpu/Layer.h>
 
 // The GL-direct fallback set. Included rather than read from disk: this test checks the *compiled-in*
 // copy the renderer will hand to a device that has no SPIRV-Cross, which is the one that matters.
 #include "gpu/CanvasShadersGLSL.h"
-#include <gpu/Recorder.h>
+#include <coral/gpu/Recorder.h>
 #include <private/graphics/EdgeCoverage.h>
 #include <private/gpu/ImageAtlas.h>
 
-#include <utils/JobSystem.h>
-#include <gpu/Surface.h>
+#include <coral/utils/JobSystem.h>
+#include <coral/gpu/Surface.h>
 
-#include <graphics/Canvas.h>
+#include <coral/graphics/Canvas.h>
 #include <thread>
-#include <graphics/Font.h>
-#include <graphics/Image.h>
-#include <graphics/Paint.h>
-#include <graphics/Path.h>
-#include <graphics/Surface.h>
-#include <graphics/Typeface.h>
-#include <lottie/Lottie.h>
-#include <svg/Svg.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Surface.h>
+#include <coral/graphics/Typeface.h>
+#include <coral/lottie/Lottie.h>
+#include <coral/svg/Svg.h>
 
-#include <backend/Device.h>
-#include <backend/Types.h>
+#include <coral/backend/Device.h>
+#include <coral/backend/Types.h>
 
 #if defined(CORAL_BUILD_FOR_IOS)
 #include <TargetConditionals.h>
@@ -2240,7 +2240,12 @@ TEST(GpuSurface, ASizedLayerSamplesItsCoverageFieldInDeviceSpace) {
   };
 
 #if defined(_WIN32)
-  const auto setSwitch = [](const char* value) { _putenv_s("CORAL_DISABLE_SIZED_LAYERS", value); };
+  // `_putenv_s` deletes a variable when given an empty string; a null value goes straight into the
+  // CRT and trips its debug assert (`value != nullptr`). The POSIX branch below already normalises
+  // null, this one has to as well.
+  const auto setSwitch = [](const char* value) {
+    _putenv_s("CORAL_DISABLE_SIZED_LAYERS", value == nullptr ? "" : value);
+  };
 #else
   const auto setSwitch = [](const char* value) {
     if (value == nullptr || *value == '\0') unsetenv("CORAL_DISABLE_SIZED_LAYERS");

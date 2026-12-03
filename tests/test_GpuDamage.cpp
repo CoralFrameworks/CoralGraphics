@@ -4,11 +4,11 @@
 // redraws the video rectangle records a partial list instead; the pixels outside the damage have no command in that
 // frame and must come from the previous submit. This isolates that difference from the UI and the video pipeline.
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
-#include <graphics/Paint.h>
-#include <graphics/Pixmap.h>
-#include <gpu/Surface.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Pixmap.h>
+#include <coral/gpu/Surface.h>
 
 #include <gtest/gtest.h>
 

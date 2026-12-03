@@ -25,7 +25,7 @@
  * hide behind a plausible-looking number.
  */
 
-#include <graphics/ColorSpace.h>
+#include <coral/graphics/ColorSpace.h>
 
 #include "gcms/Gamut.h"
 #include "gcms/Numeric.h"

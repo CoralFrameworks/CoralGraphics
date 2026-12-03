@@ -28,7 +28,7 @@
  *   sRGB, and the scene-referred HLG family is refused rather than guessed at.
  */
 
-#include <graphics/ColorSpaceXform.h>
+#include <coral/graphics/ColorSpaceXform.h>
 
 #include <gtest/gtest.h>
 

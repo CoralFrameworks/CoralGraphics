@@ -14,20 +14,20 @@
  * limitations under the License.
  */
 
-#include <gpu/WindowSurface.h>
+#include <coral/gpu/WindowSurface.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
-#include <gpu/Recorder.h>
+#include <coral/gpu/Recorder.h>
 
 #include "ExternalImageRecord.h"
 
 #include <private/gpu/ContextImpl.h>
 #include <private/gpu/ListBake.h>
 
-#include <backend/RHI.h>
+#include <coral/backend/RHI.h>
 
 #include <minilog/log.h>
 

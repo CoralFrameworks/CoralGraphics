@@ -45,6 +45,53 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(cmake/CoralBuild.cmake)
+
+# ==================================================================================================
+# Library type
+#
+# `CORAL_BUILD_LIBRARY_SHARED=ON` builds the framework as one shared object, `libcoral-graphics.so` /
+# `coral-graphics.dll` / `libcoral-graphics.dylib`, instead of one archive, so several programs can
+# share a copy. It is a top-level decision, set once by the project that embeds the framework; the
+# option has the same name and meaning in every Coral framework.
+# ==================================================================================================
+option(CORAL_BUILD_LIBRARY_SHARED
+    "Build the CoralGraphics library as a shared library (libcoral-graphics.so / coral-graphics.dll)" OFF)
+
+if (CORAL_BUILD_LIBRARY_SHARED AND MSVC)
+  # A shared library needs *one* heap: with the static CRT every module gets its own, and a string built
+  # in the library and destroyed in the program trips the debug heap (`__acrt_first_block == header`).
+  set(USE_STATIC_CRT OFF CACHE BOOL "Link against the static runtime libraries." FORCE)
+  message(STATUS "CoralGraphics: shared build; using the dynamic CRT (USE_STATIC_CRT forced OFF)")
+endif ()
+
+set(CORAL_GRAPHICS_LIBRARY_TYPE STATIC)
+if (CORAL_BUILD_LIBRARY_SHARED)
+  set(CORAL_GRAPHICS_LIBRARY_TYPE SHARED)
+  # Everything inside a shared object has to be position independent, including the static libraries
+  # merged into it (CoralCore, minilog, harfbuzz, the codecs).
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  # Libraries and the executables that link them share one `bin`, so a Windows test run finds its DLLs
+  # without a PATH entry and the install tree is the same on every platform.
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+endif ()
+
+# Installs the framework library, versioned when the surrounding project carries a version.
+function(coral_graphics_install target)
+  if (CORAL_BUILD_LIBRARY_SHARED)
+    if (DEFINED CORAL_VERSION AND NOT CORAL_VERSION STREQUAL "")
+      string(REGEX MATCH "^[0-9]+" major "${CORAL_VERSION}")
+      if (NOT major STREQUAL "")
+        set_target_properties(${target} PROPERTIES VERSION "${CORAL_VERSION}" SOVERSION "${major}")
+      endif ()
+    endif ()
+  endif ()
+  install(TARGETS ${target} ${ARGN}
+      RUNTIME DESTINATION bin
+      LIBRARY DESTINATION lib
+      ARCHIVE DESTINATION lib)
+endfunction()
 coral_apply_global_build_settings()
 
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -169,7 +216,12 @@ set(EXTERNAL "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 # gpu gets backend linked for it and never has to know the target exists, while a caller that wants the
 # raw device can still include <backend/RHI.h> because those headers are installed alongside.
 
-set(TARGET graphics)
+# One library for the whole framework: the facade, the RHI under it and the value types it is written
+# against are compiled into `coral-graphics`, or into `libcoral-graphics.so` when
+# `CORAL_BUILD_LIBRARY_SHARED` is on. The pieces are object libraries (`libs/backend`, `libs/geometry`,
+# `effect`) that are linked into this target, so the archive is self-contained and a consumer links one
+# name. `graphics` stays an in-tree alias for the code written against the old name.
+set(TARGET coral-graphics)
 
 set(PUBLIC_HDR_DIR ${CMAKE_CURRENT_LIST_DIR}/include)    # graphics/...   -> graphics::Path
 # Internal headers shared between translation units of this target. On this target's include path and
@@ -185,7 +237,7 @@ set(SRC_DIR ${CMAKE_CURRENT_LIST_DIR}/src)
 # subdirectory owns its own target name, its own options and its own tests.
 # A standalone Graphics configure does not have the application's EXTERNAL variable. The fallback is
 # third_party/ two levels up (this repository's own); a framework checkout can still pass -DEXTERNAL=<dir>.
-add_subdirectory(backend)
+add_subdirectory(libs/backend)
 
 # ==================================================================================================
 # Geometry
@@ -197,7 +249,7 @@ add_subdirectory(backend)
 # Its PUBLIC include directory therefore has to reach every client of `graphics`, not just this target's
 # own translation units: a consumer including <graphics/Paint.h> would otherwise compile this library
 # fine and then fail in its own code. That is why the link below is PUBLIC rather than PRIVATE.
-add_subdirectory(geometry)
+add_subdirectory(libs/geometry)
 
 # The build-time shader compiler and the GLSL it compiles belong to Graphics: the backend owns the
 # compile settings, and the shaders are the backend's data. Both live here so a standalone Graphics
@@ -218,56 +270,56 @@ add_subdirectory(shaders)
 # ==================================================================================================
 
 set(PUBLIC_HDRS
-    ${PUBLIC_HDR_DIR}/codec/ImageCodec.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageCodec.h
-    ${PUBLIC_HDR_DIR}/gpu/Buffer.h
-    ${PUBLIC_HDR_DIR}/gpu/Context.h
-    ${PUBLIC_HDR_DIR}/gpu/DrawList.h
-    ${PUBLIC_HDR_DIR}/gpu/Layer.h
-    ${PUBLIC_HDR_DIR}/gpu/Recorder.h
-    ${PUBLIC_HDR_DIR}/gpu/Shader.h
-    ${PUBLIC_HDR_DIR}/gpu/Surface.h
-    ${PUBLIC_HDR_DIR}/gpu/Types.h
-    ${PUBLIC_HDR_DIR}/gpu/Viewport.h
-    ${PUBLIC_HDR_DIR}/graphics/Bitmap.h
-    ${PUBLIC_HDR_DIR}/graphics/Canvas.h
-    ${PUBLIC_HDR_DIR}/graphics/Color.h
-    ${PUBLIC_HDR_DIR}/graphics/ColorFilter.h
-    ${PUBLIC_HDR_DIR}/graphics/ColorSpace.h
-    ${PUBLIC_HDR_DIR}/graphics/ColorTable.h
-    ${PUBLIC_HDR_DIR}/graphics/Data.h
-    ${PUBLIC_HDR_DIR}/graphics/DataTable.h
-    ${PUBLIC_HDR_DIR}/graphics/Enums.h
-    ${PUBLIC_HDR_DIR}/graphics/ExternalImage.h
-    ${PUBLIC_HDR_DIR}/graphics/Font.h
-    ${PUBLIC_HDR_DIR}/graphics/FontFallback.h
-    ${PUBLIC_HDR_DIR}/graphics/FontManager.h
-    ${PUBLIC_HDR_DIR}/graphics/FontMetrics.h
-    ${PUBLIC_HDR_DIR}/graphics/FontStyle.h
-    ${PUBLIC_HDR_DIR}/graphics/GlyphAtlas.h
-    ${PUBLIC_HDR_DIR}/graphics/Image.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageFilter.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageGenerator.h
-    ${PUBLIC_HDR_DIR}/graphics/ImageInfo.h
-    ${PUBLIC_HDR_DIR}/graphics/MaskFilter.h
-    ${PUBLIC_HDR_DIR}/graphics/Paint.h
-    ${PUBLIC_HDR_DIR}/graphics/Path.h
-    ${PUBLIC_HDR_DIR}/graphics/PathEffect.h
-    ${PUBLIC_HDR_DIR}/graphics/PathMeasure.h
-    ${PUBLIC_HDR_DIR}/graphics/Picture.h
-    ${PUBLIC_HDR_DIR}/graphics/SdfGlyph.h
-    ${PUBLIC_HDR_DIR}/graphics/PictureRecorder.h
-    ${PUBLIC_HDR_DIR}/graphics/Pixmap.h
-    ${PUBLIC_HDR_DIR}/graphics/SamplingOptions.h
-    ${PUBLIC_HDR_DIR}/graphics/Shader.h
-    ${PUBLIC_HDR_DIR}/graphics/Stream.h
-    ${PUBLIC_HDR_DIR}/graphics/StrokeRec.h
-    ${PUBLIC_HDR_DIR}/graphics/Surface.h
-    ${PUBLIC_HDR_DIR}/graphics/TextBlob.h
-    ${PUBLIC_HDR_DIR}/graphics/Typeface.h
-    ${PUBLIC_HDR_DIR}/graphics/YUVAInfo.h
-    ${PUBLIC_HDR_DIR}/lottie/Lottie.h
-    ${PUBLIC_HDR_DIR}/svg/Svg.h
+    ${PUBLIC_HDR_DIR}/coral/codec/ImageCodec.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageCodec.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Buffer.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Context.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/DrawList.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Layer.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Recorder.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Shader.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Surface.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Types.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/Viewport.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Bitmap.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Canvas.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Color.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ColorFilter.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ColorSpace.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ColorTable.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Data.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/DataTable.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Enums.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ExternalImage.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Font.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontFallback.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontManager.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontMetrics.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/FontStyle.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/GlyphAtlas.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Image.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageFilter.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageGenerator.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/ImageInfo.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/MaskFilter.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Paint.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Path.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/PathEffect.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/PathMeasure.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Picture.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/SdfGlyph.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/PictureRecorder.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Pixmap.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/SamplingOptions.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Shader.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Stream.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/StrokeRec.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Surface.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/TextBlob.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/Typeface.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/YUVAInfo.h
+    ${PUBLIC_HDR_DIR}/coral/lottie/Lottie.h
+    ${PUBLIC_HDR_DIR}/coral/svg/Svg.h
 )
 
 # Internal to libgpu: the shared device state a resource holds. It is not installed, because a client
@@ -540,7 +592,10 @@ endif ()
 # ==================================================================================================
 # Definition and includes
 # ==================================================================================================
-add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+add_library(${TARGET} ${CORAL_GRAPHICS_LIBRARY_TYPE} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+# The in-tree name the subdirectories, tests, tools and examples were written against. An alias is not
+# installed, so the only name a consumer ever sees is `Coral::coral-graphics`.
+add_library(graphics ALIAS ${TARGET})
 
 set(_coral_public_include "${PUBLIC_HDR_DIR}")
 target_include_directories(${TARGET}
@@ -579,12 +634,23 @@ endif ()
 # include <backend/RHI.h> without changing its link line. The *archive* still stays an implementation
 # detail: `gpu` is a static library, so a client resolves the backend's symbols through it rather than
 # naming the target.
-target_link_libraries(${TARGET} PUBLIC ${BACKEND_TARGET})
+# The backend's objects are merged into this target, so the link is PRIVATE: an install export may not
+# name a target it does not install, and there is no backend archive to install. The include root is
+# published instead, because the facade's public headers include the RHI vocabulary
+# (`<coral/backend/...>`), so a consumer still compiles against the same tree the framework was built
+# from -- and against `include/` after installation.
+target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:${BACKEND_TARGET}>)
+target_include_directories(${TARGET} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/libs/backend/include>
+    $<INSTALL_INTERFACE:include>)
 
 # PUBLIC, and load-bearing: graphics/Paint.h includes <geometry/Color.h>, so every client of `graphics`
-# needs geometry's include directory to compile that header. A PRIVATE link would let this library build
-# and then break each consumer individually, which is the most confusing possible failure mode.
-target_link_libraries(${TARGET} PUBLIC geometry)
+# needs geometry's include directory to compile that header. Same shape as the backend above: PRIVATE
+# link (the objects are merged) plus a published include root.
+target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:geometry>)
+target_include_directories(${TARGET} PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/libs/geometry/include>
+    $<INSTALL_INTERFACE:include>)
 
 # An explicit dependency, not just a link.
 #
@@ -595,7 +661,7 @@ target_link_libraries(${TARGET} PUBLIC geometry)
 # otherwise, which is exactly how a fixed bug appears to still be present.
 add_dependencies(${TARGET} ${BACKEND_TARGET})
 
-target_link_libraries(${TARGET} PUBLIC utils)
+target_link_libraries(${TARGET} PUBLIC coral-core)
 target_link_libraries(${TARGET} PRIVATE $<BUILD_INTERFACE:minilog>)
 
 if (WIN32)
@@ -754,20 +820,22 @@ endif ()
 # Installation
 # ==================================================================================================
 # The two layers ship as one package with one include tree, even though they are two targets: a
-# consumer should see `include/gpu/` and `include/backend/`, not two separate installations.
-install(TARGETS ${TARGET} EXPORT CoralUITargets ARCHIVE DESTINATION lib)
+# consumer should see `include/coral/gpu/` and `include/coral/backend/`, not two separate installations.
+coral_graphics_install(${TARGET})
 
-install(DIRECTORY ${PUBLIC_HDR_DIR}/codec DESTINATION include)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/gpu DESTINATION include)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/graphics DESTINATION include)
+
+
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/codec DESTINATION include/coral)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/gpu DESTINATION include/coral)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/graphics DESTINATION include/coral)
 # The two translations' public headers. Installed for the same reason the other three are: a client names
 # `graphics::Svg` and `graphics::Lottie`, and a package that shipped the library without them would ship a library
 # whose new half could not be used.
-install(DIRECTORY ${PUBLIC_HDR_DIR}/svg DESTINATION include)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/lottie DESTINATION include)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/svg DESTINATION include/coral)
+install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/lottie DESTINATION include/coral)
 # The backend's public headers are installed from the subdirectory rather than from this
 # one, because that is where they live and where the subdirectory already declares them.
-install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/backend/include/backend DESTINATION include)
+install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/libs/backend/include/coral/backend DESTINATION include/coral)
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/docs/graphics.md" DESTINATION . RENAME README.md)
 
 # ==================================================================================================
@@ -795,7 +863,7 @@ if (CORAL_GRAPHICS_BUILD_DEV_TOOLS)
   if (CORAL_GRAPHICS_EMBEDDED_SHADERS)
     add_executable(effect_orient_probe tools/probes/effect_orient_probe.cpp)
     target_include_directories(effect_orient_probe PRIVATE
-        "${CMAKE_CURRENT_LIST_DIR}/backend/src"
+        "${CMAKE_CURRENT_LIST_DIR}/libs/backend/src"
         "${CORAL_GRAPHICS_SHADER_OUT}")
     target_link_libraries(effect_orient_probe PRIVATE ${TARGET})
     set_target_properties(effect_orient_probe PROPERTIES FOLDER Tests)
@@ -812,7 +880,7 @@ if (CORAL_GRAPHICS_BUILD_DEV_TOOLS)
   #       --output src/gpu/CanvasShadersGLSL.h
   if (TARGET backend AND CORAL_BACKEND_SUPPORTS_SPIRV_CROSS AND CORAL_BACKEND_SUPPORTS_SHADERC)
     add_executable(canvas_glsl_generator tools/canvas_glsl_generator/canvas_glsl_generator.cpp)
-    target_include_directories(canvas_glsl_generator PRIVATE "${CMAKE_CURRENT_LIST_DIR}/backend/src")
+    target_include_directories(canvas_glsl_generator PRIVATE "${CMAKE_CURRENT_LIST_DIR}/libs/backend/src")
     target_link_libraries(canvas_glsl_generator PRIVATE backend)
     set_target_properties(canvas_glsl_generator PROPERTIES
         FOLDER Tests
@@ -996,6 +1064,29 @@ endif ()
 # CMakeLists defines the `effect` target and its platform nodes.
 if (CORAL_GRAPHICS_WITH_EFFECT)
   add_subdirectory(effect)
+  # The effect layer is part of the framework library: its objects are merged into `coral-graphics` so a
+  # consumer of effects still links one name. Its platform nodes (`effect_win` and friends) are object
+  # libraries too, and are pulled in here because a transitive object library does not contribute its
+  # objects by itself. The link dependencies of those objects are pulled in as BUILD_INTERFACE, so the
+  # install export never has to name a target that is not installed.
+  target_link_libraries(${TARGET} PRIVATE
+      $<BUILD_INTERFACE:effect>)
+  if (TARGET effect_win)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_win>)
+  elseif (TARGET effect_x11)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_x11>)
+  elseif (TARGET effect_wayland)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_wayland>)
+  elseif (TARGET effect_android)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_android>)
+  elseif (TARGET effect_apple)
+      target_link_libraries(${TARGET} PRIVATE
+        $<BUILD_INTERFACE:effect_apple>)
+  endif ()
 endif ()
 
 # ==================================================================================================

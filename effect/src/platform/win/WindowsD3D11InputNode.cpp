@@ -30,7 +30,7 @@
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 
-#include <effect/platform/win/WindowsD3D11InputNode.h>
+#include <coral/effect/platform/win/WindowsD3D11InputNode.h>
 
 #include <minilog/log.h>
 

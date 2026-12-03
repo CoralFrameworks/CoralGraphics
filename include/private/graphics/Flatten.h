@@ -16,8 +16,8 @@
 #ifndef CORAL_GRAPHICS_FLATTEN_H
 #define CORAL_GRAPHICS_FLATTEN_H
 
-#include <geometry/Point.h>
-#include <geometry/Rect.h>
+#include <coral/geometry/Point.h>
+#include <coral/geometry/Rect.h>
 
 #include "pathops/Curve.h"
 

@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-#include <graphics/DecodeLimits.h>
+#include <coral/graphics/DecodeLimits.h>
 
-#include <graphics/ImageCodec.h>
-#include <lottie/Lottie.h>
-#include <svg/Svg.h>
+#include <coral/graphics/ImageCodec.h>
+#include <coral/lottie/Lottie.h>
+#include <coral/svg/Svg.h>
 
 #include <gtest/gtest.h>
 

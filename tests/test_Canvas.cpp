@@ -36,20 +36,20 @@
  *    between the two colours.
  */
 
-#include <graphics/Bitmap.h>
-#include <graphics/Canvas.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Canvas.h>
 #include <fstream>
 #include <string>
 #include <vector>
-#include <graphics/ColorFilter.h>
-#include <graphics/Font.h>
-#include <graphics/Image.h>
-#include <graphics/Paint.h>
-#include <graphics/Typeface.h>
-#include <graphics/Path.h>
-#include <graphics/Picture.h>
-#include <graphics/PictureRecorder.h>
-#include <graphics/Pixmap.h>
+#include <coral/graphics/ColorFilter.h>
+#include <coral/graphics/Font.h>
+#include <coral/graphics/Image.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Typeface.h>
+#include <coral/graphics/Path.h>
+#include <coral/graphics/Picture.h>
+#include <coral/graphics/PictureRecorder.h>
+#include <coral/graphics/Pixmap.h>
 
 // For `raster::blendWith`, which the coefficient-table cross-check compares against. Included explicitly rather than
 // reached through `Canvas.h`: this is a private header, and a test that depends on it arriving transitively breaks the

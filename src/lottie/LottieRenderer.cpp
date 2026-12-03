@@ -25,10 +25,10 @@
 #include "lottie/LottieGeometry.h"
 #include "lottie/LottieTrim.h"
 
-#include <graphics/Bitmap.h>
-#include <graphics/Paint.h>
-#include <graphics/Surface.h>
-#include <graphics/Path.h>
+#include <coral/graphics/Bitmap.h>
+#include <coral/graphics/Paint.h>
+#include <coral/graphics/Surface.h>
+#include <coral/graphics/Path.h>
 
 #include <algorithm>
 #include <cmath>
