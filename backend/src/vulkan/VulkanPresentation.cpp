@@ -184,11 +184,22 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
   if (const VkResult result =
                   mApi->vkGetPhysicalDeviceSurfaceCapabilitiesKHR(mPhysicalDevice, swapchain->surface, &capabilities);
       result != VK_SUCCESS) {
+    // SURFACE_LOST and OUT_OF_DATE both map to OutOfDate, and the caller cannot tell which of them a
+    // brand-new surface hit without the VkResult; name the query as well as the code.
+    emitMessage(MessageSeverity::Error,
+      "vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed; the window surface is gone (VkResult " +
+        std::to_string(static_cast<int>(result)) + ')');
     return vkResultToResult(result);
   }
 
   uint32_t formatCount = 0;
-  mApi->vkGetPhysicalDeviceSurfaceFormatsKHR(mPhysicalDevice, swapchain->surface, &formatCount, nullptr);
+  if (const VkResult result =
+                  mApi->vkGetPhysicalDeviceSurfaceFormatsKHR(mPhysicalDevice, swapchain->surface, &formatCount, nullptr);
+      result != VK_SUCCESS) {
+    emitMessage(MessageSeverity::Error, "vkGetPhysicalDeviceSurfaceFormatsKHR failed (VkResult " +
+                                          std::to_string(static_cast<int>(result)) + ')');
+    return vkResultToResult(result);
+  }
   std::vector<VkSurfaceFormatKHR> formats(formatCount);
   if (formatCount != 0) {
     mApi->vkGetPhysicalDeviceSurfaceFormatsKHR(mPhysicalDevice, swapchain->surface, &formatCount, formats.data());
@@ -305,7 +316,13 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
   }
 
   uint32_t presentModeCount = 0;
-  mApi->vkGetPhysicalDeviceSurfacePresentModesKHR(mPhysicalDevice, swapchain->surface, &presentModeCount, nullptr);
+  if (const VkResult result = mApi->vkGetPhysicalDeviceSurfacePresentModesKHR(mPhysicalDevice, swapchain->surface,
+                                  &presentModeCount, nullptr);
+      result != VK_SUCCESS) {
+    emitMessage(MessageSeverity::Error, "vkGetPhysicalDeviceSurfacePresentModesKHR failed (VkResult " +
+                                          std::to_string(static_cast<int>(result)) + ')');
+    return vkResultToResult(result);
+  }
   std::vector<VkPresentModeKHR> presentModes(presentModeCount);
   if (presentModeCount != 0) {
     mApi->vkGetPhysicalDeviceSurfacePresentModesKHR(mPhysicalDevice, swapchain->surface, &presentModeCount,

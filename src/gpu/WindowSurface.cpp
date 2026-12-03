@@ -201,13 +201,20 @@ WindowSurface::~WindowSurface() {
   }
 }
 
-std::unique_ptr<WindowSurface> WindowSurface::make(const Configuration& configuration) {
+std::unique_ptr<WindowSurface> WindowSurface::make(const Configuration& configuration,
+    std::string* diagnostics) {
   if (configuration.nativeWindow == nullptr || configuration.width == 0 || configuration.height == 0) {
+    if (diagnostics != nullptr) *diagnostics = "the window surface needs a native window and a size";
     return nullptr;
   }
 
   auto surface = std::unique_ptr<WindowSurface>(new WindowSurface());
   Impl& impl = *surface->mImpl;
+  // The object is destroyed on every failure below, so the reason only survives if it is copied out.
+  const auto fail = [&impl, diagnostics](const std::string& reason) {
+    impl.diagnostics = reason;
+    if (diagnostics != nullptr) *diagnostics = reason;
+  };
 
   // ## The window is handed to the *device*, not to a render target
   //
@@ -238,7 +245,7 @@ std::unique_ptr<WindowSurface> WindowSurface::make(const Configuration& configur
   backend::Device* device = nullptr;
   const backend::Result created = backend::createDevice(deviceConfiguration, &device);
   if (!backend::isSuccess(created) || device == nullptr) {
-    impl.diagnostics = "no device could be created for this window";
+    fail("no device could be created for this window");
     return nullptr;
   }
 
@@ -250,7 +257,7 @@ std::unique_ptr<WindowSurface> WindowSurface::make(const Configuration& configur
     // Registration is what makes the *first* device the root the others share with; a device joining a group that already has
     // one is simply counted. The backend is taken from the device because the factory may have fallen back to another one.
     if (!configuration.group->registerDevice(device->nativeContext(), device->getInfo().backend)) {
-      impl.diagnostics = "the context group belongs to a different backend";
+      fail("the context group belongs to a different backend");
       return nullptr;
     }
   }
@@ -261,14 +268,19 @@ std::unique_ptr<WindowSurface> WindowSurface::make(const Configuration& configur
     effective.outputColorSpace = backend::SwapchainColorSpace::Hdr10Pq;
   }
   if (!surface->initialize(device, true, effective)) {
+    if (diagnostics != nullptr) *diagnostics = impl.diagnostics;
     return nullptr;
   }
   return surface;
 }
 
-std::unique_ptr<WindowSurface> WindowSurface::makeOn(backend::Device* device, const Configuration& configuration) {
+std::unique_ptr<WindowSurface> WindowSurface::makeOn(backend::Device* device,
+    const Configuration& configuration, std::string* diagnostics) {
   if (device == nullptr || configuration.nativeWindow == nullptr || configuration.width == 0 ||
       configuration.height == 0) {
+    if (diagnostics != nullptr) {
+      *diagnostics = "the window surface needs a device, a native window and a size";
+    }
     return nullptr;
   }
   WindowSurface::Configuration effective = configuration;
@@ -277,6 +289,7 @@ std::unique_ptr<WindowSurface> WindowSurface::makeOn(backend::Device* device, co
   }
   auto surface = std::unique_ptr<WindowSurface>(new WindowSurface());
   if (!surface->initialize(device, false, effective)) {
+    if (diagnostics != nullptr) *diagnostics = surface->mImpl->diagnostics;
     return nullptr;
   }
   return surface;
@@ -314,8 +327,10 @@ bool WindowSurface::initialize(backend::Device* device, const bool ownsDevice, c
 
   // The RHI's own surface record, then the swapchain that presents through it. The facade never talks to the platform
   // layer directly; it names the window once and the backend keeps the record.
-  if (!backend::isSuccess(device->createSurface(descriptor, &impl.surface))) {
-    impl.diagnostics = "the backend refused the window surface";
+  const backend::Result surfaceResult = device->createSurface(descriptor, &impl.surface);
+  if (!backend::isSuccess(surfaceResult)) {
+    impl.diagnostics = "the backend refused the window surface (result " +
+      std::to_string(static_cast<int>(surfaceResult)) + ")";
     return false;
   }
 
@@ -353,8 +368,10 @@ bool WindowSurface::initialize(backend::Device* device, const bool ownsDevice, c
       swapchainDescriptor.colorSpace = backend::SwapchainColorSpace::Hdr10Pq;
       break;
   }
-  if (!backend::isSuccess(device->createSwapchain(swapchainDescriptor, &impl.swapchain))) {
-    impl.diagnostics = "the backend refused the swapchain for this window";
+  const backend::Result swapchainResult = device->createSwapchain(swapchainDescriptor, &impl.swapchain);
+  if (!backend::isSuccess(swapchainResult)) {
+    impl.diagnostics = "the backend refused the swapchain for this window (result " +
+      std::to_string(static_cast<int>(swapchainResult)) + ")";
     return false;
   }
 

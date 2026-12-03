@@ -197,8 +197,15 @@ class WindowSurface final {
     void* diagnosticsUserData = nullptr;
   };
 
-  /** @return null when no device could be created for @p configuration, with the reason in `diagnostics()`. */
-  [[nodiscard]] static std::unique_ptr<WindowSurface> make(const Configuration& configuration);
+  /**
+   * @param diagnostics when not null, receives why the surface could not be made. The object is null
+   *        on failure, so this is the only way a caller can report the reason -- a window that loses
+   *        its surface otherwise just says it has none.
+   * @return null when no device could be created for @p configuration, with the reason in
+   *         `diagnostics()` and, when asked for, in @p diagnostics.
+   */
+  [[nodiscard]] static std::unique_ptr<WindowSurface> make(const Configuration& configuration,
+    std::string* diagnostics = nullptr);
 
   /**
    * Presents to a window through a device that already exists.
@@ -210,7 +217,7 @@ class WindowSurface final {
    * @p configuration.nativeWindow and must outlive the surface.
    */
   [[nodiscard]] static std::unique_ptr<WindowSurface> makeOn(backend::Device* device,
-    const Configuration& configuration);
+    const Configuration& configuration, std::string* diagnostics = nullptr);
 
   ~WindowSurface();
 
