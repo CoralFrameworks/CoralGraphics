@@ -297,6 +297,16 @@ class WindowSurface final {
   [[nodiscard]] std::string diagnostics() const;
 
   /**
+   * The result of the last present.
+   *
+   * `OutOfDate` is not a hard failure: the compositor reconfigured the surface between the acquire
+   * and the swap, so the presented image no longer matches it. A caller that owns the frame content
+   * (the UI window keeps its layer tree) can rebuild the swapchain with `resize()` and render again
+   * instead of ending its run loop.
+   */
+  [[nodiscard]] backend::Result lastPresentResult() const noexcept;
+
+  /**
    * Opens a frame and returns the canvas to draw it with.
    *
    * The canvas is valid until the matching `present()`. Its target is the swapchain image, so what is drawn reaches the

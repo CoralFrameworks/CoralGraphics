@@ -139,6 +139,8 @@ struct WindowSurface::Impl {
   /** True when this device adopted a share context from its group. */
   bool sharedWithGroup = false;
   std::string diagnostics;
+  /** Result of the last present; OutOfDate means the compositor reconfigured the surface. */
+  backend::Result lastPresent = backend::Result::Success;
 
   /** The semaphore a submission must wait on, or an invalid one when the frame was display-link driven. */
   [[nodiscard]] backend::SemaphoreHandle acquireWait() const noexcept {
@@ -426,6 +428,10 @@ std::string WindowSurface::describeDevice() const {
 }
 
 std::string WindowSurface::diagnostics() const { return mImpl != nullptr ? mImpl->diagnostics : std::string(); }
+
+backend::Result WindowSurface::lastPresentResult() const noexcept {
+  return mImpl != nullptr ? mImpl->lastPresent : backend::Result::Success;
+}
 
 backend::Device* WindowSurface::device() const noexcept { return mImpl != nullptr ? mImpl->device : nullptr; }
 
@@ -769,6 +775,7 @@ bool WindowSurface::present() {
   // is still the thing present has to wait for.
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
           mImpl->renderFinishedSemaphore);
+  mImpl->lastPresent = presented;
   if (!backend::isSuccess(presented)) {
     mImpl->diagnostics = "the swapchain could not present: " + std::to_string(static_cast<int>(presented));
     return false;
@@ -777,6 +784,7 @@ bool WindowSurface::present() {
 }
 
 bool WindowSurface::presentRetained() {
+  if (mImpl != nullptr) mImpl->lastPresent = backend::Result::Success;
   if (mImpl == nullptr || mImpl->context == nullptr || !mImpl->retainedValid ||
       mImpl->recording == nullptr || mImpl->frameOpen) {
     return false;
@@ -819,6 +827,7 @@ bool WindowSurface::presentRetained() {
   mImpl->noteBlitAndReport();
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
     mImpl->renderFinishedSemaphore);
+  mImpl->lastPresent = presented;
   if (!backend::isSuccess(presented)) {
     mImpl->diagnostics = "the swapchain could not present: " + std::to_string(static_cast<int>(presented));
     return false;
@@ -927,6 +936,7 @@ bool WindowSurface::presentRecordings(const std::vector<std::shared_ptr<const Dr
 
 bool WindowSurface::presentRecordingsImpl(const std::vector<const DrawList*>& lists, const Rect* damage,
     const std::vector<ListItem>* states, const bool reuseOpenFrame) {
+  if (mImpl != nullptr) mImpl->lastPresent = backend::Result::Success;
   if (lists.empty()) return false;
   if (mImpl == nullptr || mImpl->context == nullptr) return false;
   if (!backend::isSuccess(mImpl->device->makeCurrent())) {
@@ -1035,6 +1045,7 @@ bool WindowSurface::presentRecordingsImpl(const std::vector<const DrawList*>& li
   mImpl->noteBlitAndReport();
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
     mImpl->renderFinishedSemaphore);
+  mImpl->lastPresent = presented;
   if (!backend::isSuccess(presented)) {
     mImpl->diagnostics = "the swapchain could not present: " +
       std::to_string(static_cast<int>(presented));
@@ -1049,6 +1060,7 @@ bool WindowSurface::presentRecordingsImpl(const std::vector<const DrawList*>& li
 }
 
 bool WindowSurface::presentDamage(const Rect& damage) {
+  if (mImpl != nullptr) mImpl->lastPresent = backend::Result::Success;
   if (mImpl == nullptr || mImpl->context == nullptr || mImpl->recording == nullptr ||
       !mImpl->frameOpen || damage.getWidth() <= 0.0f || damage.getHeight() <= 0.0f) {
     return false;
@@ -1070,6 +1082,7 @@ bool WindowSurface::presentDamage(const Rect& damage) {
   mImpl->noteBlitAndReport();
   const backend::Result presented = mImpl->device->endFrame(mImpl->swapchain,
     mImpl->renderFinishedSemaphore);
+  mImpl->lastPresent = presented;
   if (!backend::isSuccess(presented)) {
     mImpl->diagnostics = "the swapchain could not present: " + std::to_string(static_cast<int>(presented));
     return false;
