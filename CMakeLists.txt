@@ -45,6 +45,53 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(cmake/CoralBuild.cmake)
+
+# ==================================================================================================
+# Library type
+#
+# `CORAL_BUILD_LIBRARY_SHARED=ON` builds the framework as one shared object, `libcoral-graphics.so` /
+# `coral-graphics.dll` / `libcoral-graphics.dylib`, instead of one archive, so several programs can
+# share a copy. It is a top-level decision, set once by the project that embeds the framework; the
+# option has the same name and meaning in every Coral framework.
+# ==================================================================================================
+option(CORAL_BUILD_LIBRARY_SHARED
+    "Build the CoralGraphics library as a shared library (libcoral-graphics.so / coral-graphics.dll)" OFF)
+
+if (CORAL_BUILD_LIBRARY_SHARED AND MSVC)
+  # A shared library needs *one* heap: with the static CRT every module gets its own, and a string built
+  # in the library and destroyed in the program trips the debug heap (`__acrt_first_block == header`).
+  set(USE_STATIC_CRT OFF CACHE BOOL "Link against the static runtime libraries." FORCE)
+  message(STATUS "CoralGraphics: shared build; using the dynamic CRT (USE_STATIC_CRT forced OFF)")
+endif ()
+
+set(CORAL_GRAPHICS_LIBRARY_TYPE STATIC)
+if (CORAL_BUILD_LIBRARY_SHARED)
+  set(CORAL_GRAPHICS_LIBRARY_TYPE SHARED)
+  # Everything inside a shared object has to be position independent, including the static libraries
+  # merged into it (CoralCore, minilog, harfbuzz, the codecs).
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  # Libraries and the executables that link them share one `bin`, so a Windows test run finds its DLLs
+  # without a PATH entry and the install tree is the same on every platform.
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+endif ()
+
+# Installs the framework library, versioned when the surrounding project carries a version.
+function(coral_graphics_install target)
+  if (CORAL_BUILD_LIBRARY_SHARED)
+    if (DEFINED CORAL_VERSION AND NOT CORAL_VERSION STREQUAL "")
+      string(REGEX MATCH "^[0-9]+" major "${CORAL_VERSION}")
+      if (NOT major STREQUAL "")
+        set_target_properties(${target} PROPERTIES VERSION "${CORAL_VERSION}" SOVERSION "${major}")
+      endif ()
+    endif ()
+  endif ()
+  install(TARGETS ${target} ${ARGN}
+      RUNTIME DESTINATION bin
+      LIBRARY DESTINATION lib
+      ARCHIVE DESTINATION lib)
+endfunction()
 coral_apply_global_build_settings()
 
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -169,7 +216,12 @@ set(EXTERNAL "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 # gpu gets backend linked for it and never has to know the target exists, while a caller that wants the
 # raw device can still include <backend/RHI.h> because those headers are installed alongside.
 
-set(TARGET graphics)
+# One library for the whole framework: the facade, the RHI under it and the value types it is written
+# against are compiled into `coral-graphics`, or into `libcoral-graphics.so` when
+# `CORAL_BUILD_LIBRARY_SHARED` is on. The pieces are object libraries (`libs/backend`, `libs/geometry`,
+# `effect`) that are linked into this target, so the archive is self-contained and a consumer links one
+# name. `graphics` stays an in-tree alias for the code written against the old name.
+set(TARGET coral-graphics)
 
 set(PUBLIC_HDR_DIR ${CMAKE_CURRENT_LIST_DIR}/include)    # graphics/...   -> graphics::Path
 # Internal headers shared between translation units of this target. On this target's include path and
@@ -540,7 +592,10 @@ endif ()
 # ==================================================================================================
 # Definition and includes
 # ==================================================================================================
-add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+add_library(${TARGET} ${CORAL_GRAPHICS_LIBRARY_TYPE} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+# The in-tree name the subdirectories, tests, tools and examples were written against. An alias is not
+# installed, so the only name a consumer ever sees is `Coral::coral-graphics`.
+add_library(graphics ALIAS ${TARGET})
 
 set(_coral_public_include "${PUBLIC_HDR_DIR}")
 target_include_directories(${TARGET}
@@ -755,7 +810,7 @@ endif ()
 # ==================================================================================================
 # The two layers ship as one package with one include tree, even though they are two targets: a
 # consumer should see `include/coral/gpu/` and `include/coral/backend/`, not two separate installations.
-install(TARGETS ${TARGET} EXPORT CoralUITargets ARCHIVE DESTINATION lib)
+coral_graphics_install(${TARGET} EXPORT CoralUITargets)
 
 install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/codec DESTINATION include/coral)
 install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/gpu DESTINATION include/coral)
@@ -996,6 +1051,22 @@ endif ()
 # CMakeLists defines the `effect` target and its platform nodes.
 if (CORAL_GRAPHICS_WITH_EFFECT)
   add_subdirectory(effect)
+  # The effect layer is part of the framework library: its objects are merged into `coral-graphics` so a
+  # consumer of effects still links one name. Its platform nodes (`effect_win` and friends) are object
+  # libraries too, and are pulled in here because a transitive object library does not contribute its
+  # objects by itself.
+  target_link_libraries(${TARGET} PRIVATE effect)
+  if (TARGET effect_win)
+    target_link_libraries(${TARGET} PRIVATE effect_win)
+  elseif (TARGET effect_x11)
+    target_link_libraries(${TARGET} PRIVATE effect_x11)
+  elseif (TARGET effect_wayland)
+    target_link_libraries(${TARGET} PRIVATE effect_wayland)
+  elseif (TARGET effect_android)
+    target_link_libraries(${TARGET} PRIVATE effect_android)
+  elseif (TARGET effect_apple)
+    target_link_libraries(${TARGET} PRIVATE effect_apple)
+  endif ()
 endif ()
 
 # ==================================================================================================

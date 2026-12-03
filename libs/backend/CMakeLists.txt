@@ -299,7 +299,7 @@ endif ()
 # ==================================================================================================
 # Definition and includes
 # ==================================================================================================
-add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+add_library(${TARGET} OBJECT ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
 
 if (CORAL_BACKEND_SUPPORTS_METAL)
   # ## ARC for the Metal sources only
@@ -525,7 +525,7 @@ endif ()
 # are installed by CMakeLists.txt together with the facade's: a consumer of the installed
 # package should see one `include/` tree, not two. Nothing else is installed from here, including this
 # file's own documentation - the package has one README, at docs/graphics.md.
-install(TARGETS ${TARGET} EXPORT CoralUITargets ARCHIVE DESTINATION lib)
+# The backend is an object library merged into `coral-graphics`; there is no archive of its own to install.
 
 # ==================================================================================================
 # Tests

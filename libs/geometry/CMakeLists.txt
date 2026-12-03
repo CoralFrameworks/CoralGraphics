@@ -2,10 +2,16 @@ cmake_minimum_required(VERSION 3.19)
 set(TARGET geometry)
 set(PUBLIC_HDR_DIR include)
 
+# `-ffp-contract=fast` only: contraction is a local optimisation that cannot change a comparison, while
+# `-ffast-math` / `/fp:fast` can -- and this library's contract depends on comparisons with NaN
+# (`Size::isEmpty()` is `!(width > 0 && height > 0)`, which fast-math folds to a false result for NaN).
+# The header is `constexpr`, so its out-of-line copy is folded with whichever flags the linker picks;
+# with the archive's copy carrying fast-math, `Size(nan, nan).isEmpty()` answered differently depending
+# on which copy won, which is what `test_geometry` caught once the objects were linked directly.
 if (MSVC)
-  set(OPTIMIZATION_FLAGS /fp:fast)
+  set(OPTIMIZATION_FLAGS "")
 else()
-  set(OPTIMIZATION_FLAGS -ffast-math -fno-finite-math-only -ffp-contract=fast)
+  set(OPTIMIZATION_FLAGS -ffp-contract=fast)
 endif()
 
 # ==================================================================================================
@@ -52,7 +58,7 @@ set(SRCS
 # ==================================================================================================
 include_directories(${PUBLIC_HDR_DIR})
 
-add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${SRCS})
+add_library(${TARGET} OBJECT ${PUBLIC_HDRS} ${SRCS})
 target_compile_options(${TARGET} PRIVATE ${OPTIMIZATION_FLAGS})
 set(_coral_public_include "${PUBLIC_HDR_DIR}")
 if (NOT IS_ABSOLUTE "${_coral_public_include}")
@@ -69,7 +75,7 @@ target_link_libraries(${TARGET} PUBLIC coral-core)
 # ==================================================================================================
 # Installation
 # ==================================================================================================
-install(TARGETS ${TARGET} EXPORT CoralUITargets ARCHIVE DESTINATION lib)
+# geometry is an object library merged into `coral-graphics`; there is no archive of its own to install.
 install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET} DESTINATION include/coral)
 
 # ==================================================================================================

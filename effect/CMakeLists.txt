@@ -66,7 +66,7 @@ set(SRCS
 # ==================================================================================================
 # Includes & target definition
 # ==================================================================================================
-add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+add_library(${TARGET} OBJECT ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
 
 # MSVC + Ninja on a localized toolchain records no header dependencies at all: ninja matches cl's
 # `/showIncludes` lines against the `msvc_deps_prefix` CMake writes, CMake writes it as UTF-8 and cl emits the
@@ -102,8 +102,17 @@ endif ()
 # Dependencies
 # ==================================================================================================
 # The public headers include only the standard library; the implementation reaches the RHI through
-# `graphics`, whose `backend` include directories are part of its public usage requirements.
-target_link_libraries(${TARGET} PUBLIC graphics)
+# the framework's headers, whose include roots are added here directly. Naming `coral-graphics` would
+# make the dependency a cycle: the framework links these objects into itself, so the objects cannot
+# link the framework back. The include roots are the same ones the framework target publishes, so the
+# effect sources see exactly what a consumer of the installed package sees.
+# PUBLIC rather than PRIVATE: the platform nodes link this object library (`effect_win` and friends)
+# and therefore inherit these roots, exactly as they used to inherit them from the framework target.
+target_include_directories(${TARGET} PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../libs/backend/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../libs/geometry/include
+)
 target_link_libraries(${TARGET} PUBLIC coral-core)
 target_link_libraries(${TARGET} PRIVATE minilog yuv)
 
@@ -114,7 +123,7 @@ target_link_libraries(${TARGET} PRIVATE minilog yuv)
 # static library so an application that does not render to an `ANativeWindow` never links the NDK surface
 # libraries - and so the Android-specific code cannot leak into the core's include graph.
 if (ANDROID)
-  add_library(effect_android STATIC
+  add_library(effect_android OBJECT
       include/coral/effect/platform/android/AndroidSurfaceOutputNode.h
       include/coral/effect/platform/android/AndroidHardwareBufferOutputNode.h
       include/coral/effect/platform/android/AndroidSurfaceTextureInputNode.h
@@ -141,7 +150,7 @@ endif ()
 # Windows platform target
 # ==================================================================================================
 if (WIN32 AND NOT ANDROID)
-  add_library(effect_win STATIC
+  add_library(effect_win OBJECT
       include/coral/effect/platform/win/WindowsD3D11InputNode.h
       include/coral/effect/platform/win/WindowsD3D11EncoderOutputNode.h
       include/coral/effect/platform/win/WindowsSwapChainOutputNode.h
@@ -173,7 +182,7 @@ endif ()
 # The implementation is Objective-C++ because Core Video (the iOS OpenGL bridge) and IOSurface are
 # Objective-C-visible frameworks; the macOS CGL path lives in the same file behind a target conditional.
 if (APPLE)
-  add_library(effect_apple STATIC
+  add_library(effect_apple OBJECT
       include/coral/effect/platform/apple/AppleIOSurfaceInputNode.h
       include/coral/effect/platform/apple/AppleIOSurfaceOutputNode.h
       src/platform/apple/AppleIOSurfaceGL.h
@@ -202,7 +211,7 @@ endif ()
 # ==================================================================================================
 if (LINUX)
   find_package(X11 REQUIRED)
-  add_library(effect_x11 STATIC
+  add_library(effect_x11 OBJECT
       include/coral/effect/platform/linux/LinuxX11OutputNode.h
       src/platform/linux/LinuxX11OutputNode.cpp
   )
@@ -216,7 +225,7 @@ if (LINUX)
 
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(WAYLAND REQUIRED wayland-client wayland-egl)
-  add_library(effect_wayland STATIC
+  add_library(effect_wayland OBJECT
       include/coral/effect/platform/linux/LinuxWaylandOutputNode.h
       src/platform/linux/LinuxWaylandOutputNode.cpp
   )
@@ -232,26 +241,26 @@ endif ()
 # ==================================================================================================
 # Installation
 # ==================================================================================================
-install(TARGETS ${TARGET} ARCHIVE DESTINATION lib)
+# effect is an object library merged into `coral-graphics`.
 # Platform headers belong to their platform target, not to a book build that happens to share the tree.
 install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET} DESTINATION include/coral PATTERN "platform" EXCLUDE)
 if (ANDROID)
-  install(TARGETS effect_android ARCHIVE DESTINATION lib)
+  
   install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/android
       DESTINATION include/coral/${TARGET}/platform)
 endif ()
 if (WIN32 AND NOT ANDROID)
-  install(TARGETS effect_win ARCHIVE DESTINATION lib)
+  
   install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/win
       DESTINATION include/coral/${TARGET}/platform)
 endif ()
 if (APPLE)
-  install(TARGETS effect_apple ARCHIVE DESTINATION lib)
+  
   install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/apple
       DESTINATION include/coral/${TARGET}/platform)
 endif ()
 if (LINUX)
-  install(TARGETS effect_x11 effect_wayland ARCHIVE DESTINATION lib)
+  
   install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/x11
       DESTINATION include/coral/${TARGET}/platform)
   install(DIRECTORY ${PUBLIC_HDR_DIR}/coral/${TARGET}/platform/wayland
@@ -272,7 +281,7 @@ foreach (header IN LISTS PUBLIC_HDRS)
   file(WRITE "${source}" "#include <coral/effect/${header_name}.h>\n\nint main() { return 0; }\n")
   list(APPEND HEADER_CHECK_SRCS "${source}")
 endforeach ()
-add_library(${TARGET}_header_check OBJECT ${HEADER_CHECK_SRCS})
+add_library(${TARGET}_header_check STATIC ${HEADER_CHECK_SRCS})
 target_link_libraries(${TARGET}_header_check PRIVATE ${TARGET})
 set_target_properties(${TARGET}_header_check PROPERTIES FOLDER Tests)
 if (MSVC)
@@ -301,9 +310,9 @@ if (CORAL_BUILD_TESTS)
       tests/test_ShaderCache.cpp
       tests/test_VideoFrameColor.cpp
   )
-  target_link_libraries(test_${TARGET} PRIVATE ${TARGET} gtest)
+  target_link_libraries(test_${TARGET} PRIVATE coral-graphics gtest)
   # The injected DeviceLost test implements an internal OutputRuntime; only the test target sees src/.
-  target_include_directories(test_${TARGET} PRIVATE ${SRC_DIR} ${SRC_DIR}/effect)
+  target_include_directories(test_${TARGET} PRIVATE ${SRC_DIR} ${SRC_DIR}/effect ${CMAKE_CURRENT_SOURCE_DIR}/include)
   set_target_properties(test_${TARGET} PROPERTIES FOLDER Tests)
 
   # The test sources subclass the engine's internal interfaces, so they need the same header dependencies the
@@ -356,7 +365,10 @@ if (CORAL_BUILD_TESTS)
   # The header-level benchmark stays with the module: it measures the engine itself rather than
   # demonstrating it, and the example project builds its own user-facing benchmark from the public API.
   add_executable(effect_hdr_benchmark benchmarks/effect_hdr_benchmark.cpp)
-  target_link_libraries(effect_hdr_benchmark PRIVATE ${TARGET} benchmark benchmark_main)
+# The benchmark includes the effect public headers directly; the framework target does not publish the
+# effect include root, because effect is merged into the archive rather than part of the facade.
+target_include_directories(effect_hdr_benchmark PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(effect_hdr_benchmark PRIVATE coral-graphics benchmark benchmark_main)
   set_target_properties(effect_hdr_benchmark PROPERTIES
       FOLDER Tests
       RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
