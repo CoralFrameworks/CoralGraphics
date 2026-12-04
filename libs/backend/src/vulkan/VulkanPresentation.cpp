@@ -380,6 +380,20 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
   }
 
   uint32_t imageCount = capabilities.minImageCount + 1;
+  // Diagnostic override for resize experiments: `CORAL_SWAPCHAIN_IMAGE_COUNT=2` rebuilds with the
+  // fewest images the surface allows, which is what a rebuild during a drag pays for.
+  if (const char* requested = std::getenv("CORAL_SWAPCHAIN_IMAGE_COUNT")) {
+    const long parsed = std::strtol(requested, nullptr, 10);
+    if (parsed > 0) {
+      imageCount = static_cast<uint32_t>(parsed);
+      if (capabilities.minImageCount > 0 && imageCount < capabilities.minImageCount) {
+        imageCount = capabilities.minImageCount;
+      }
+      if (capabilities.maxImageCount > 0 && imageCount > capabilities.maxImageCount) {
+        imageCount = capabilities.maxImageCount;
+      }
+    }
+  }
   if (capabilities.maxImageCount > 0) imageCount = std::min(imageCount, capabilities.maxImageCount);
   if (descriptor.imageCount > 0) {
     imageCount = std::clamp(descriptor.imageCount, capabilities.minImageCount > 0 ? capabilities.minImageCount : 1u,
@@ -470,7 +484,16 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
   info.oldSwapchain = oldSwapchain;
 
   VkSwapchainKHR created = VK_NULL_HANDLE;
-  if (const VkResult result = mApi->vkCreateSwapchainKHR(mDevice, &info, nullptr, &created); result != VK_SUCCESS) {
+  const auto dbgCreateStart = std::chrono::steady_clock::now();
+  const VkResult dbgCreateResult = mApi->vkCreateSwapchainKHR(mDevice, &info, nullptr, &created);
+  if (std::getenv("CORAL_DBG_SWAPCHAIN") != nullptr) {
+    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+                      std::chrono::steady_clock::now() - dbgCreateStart).count();
+    std::fprintf(stderr, "[dbg] vkCreateSwapchainKHR %ux%u images=%u took %lld us\n", extent.width,
+      extent.height, imageCount, static_cast<long long>(us));
+  }
+  const VkResult& result = dbgCreateResult;
+  if (result != VK_SUCCESS) {
     std::string message = "vkCreateSwapchainKHR failed; the window cannot be presented to (VkResult ";
     message += std::to_string(static_cast<int>(result));
     message += ')';
