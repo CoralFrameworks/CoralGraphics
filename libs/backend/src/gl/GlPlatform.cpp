@@ -296,6 +296,11 @@ Result GlPlatform::swapBuffers() {
   return result;
 }
 
+void GlPlatform::setSurfaceSize(const uint32_t width, const uint32_t height) noexcept {
+  mDescriptor.width = width;
+  mDescriptor.height = height;
+}
+
 Extent2D GlPlatform::querySurfaceSize() const {
   // A pinned size wins: the caller told us what the surface is, and re-querying every frame is both
   // slower and racy against a concurrent window resize.

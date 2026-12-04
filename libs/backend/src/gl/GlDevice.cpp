@@ -3532,6 +3532,10 @@ Result GLDevice::resizeSwapchain(const SwapchainHandle swapchainHandle, const ui
 
   swapchain->width = width;
   swapchain->height = height;
+  // The upper layer is the authority on the surface size: it received the window resize. Move the
+  // platform's pin with it, or `querySurfaceSize()` keeps answering the size the window had at
+  // context creation and the frame is drawn at the wrong size.
+  mPlatform.setSurfaceSize(width, height);
   // EGL resizes the native window's buffers itself; the RHI only needs to forget any cached size.
   // Render targets the upper layer created from the old size are its own responsibility to rebuild,
   // which is why endFrame surfaces OutOfDate rather than silently reallocating.

@@ -912,6 +912,26 @@ class GLDevice final : public Device {
 
   [[nodiscard]] GLQuerySet* querySet(const QuerySetHandle handle) noexcept { return mQuerySets.get(handle); }
 
+  /**
+   * The query target a `beginQuery` opened, or 0.
+   *
+   * GL cannot nest queries of one target, and an `endQuery` without a `beginQuery` is an error that
+   * then stays pending on the context and makes every later `glGetError` check fail. The command
+   * buffer keeps the pairing here so a renderer that skips a begin (an aborted timing pass) cannot
+   * leave the context poisoned.
+   */
+  void setActiveQueryTarget(const GLenum target) noexcept { mActiveQueryTarget = target; }
+  [[nodiscard]] GLenum activeQueryTarget() const noexcept { return mActiveQueryTarget; }
+  /**
+   * True once `glBeginQuery` refused a timestamp query on this context.
+   *
+   * The capability table can only say "the extension is there"; a driver (ANGLE advertises
+   * `GL_EXT_disjoint_timer_query` without implementing elapsed-time queries) can still reject the
+   * begin. One refusal disables the profiling path for the session instead of reporting it per frame.
+   */
+  void disableTimestampQueries() noexcept { mTimestampQueriesUnusable = true; }
+  [[nodiscard]] bool timestampQueriesUnusable() const noexcept { return mTimestampQueriesUnusable; }
+
   [[nodiscard]] GLSwapchain* swapchain(const SwapchainHandle handle) noexcept { return mSwapchains.get(handle); }
 
   [[nodiscard]] GLSemaphore* semaphore(const SemaphoreHandle handle) noexcept { return mSemaphores.get(handle); }
@@ -1102,6 +1122,8 @@ class GLDevice final : public Device {
   HandlePool<RenderPassTag, GLRenderPass> mRenderPasses;
   HandlePool<FramebufferTag, GLuint> mFramebuffers;
   HandlePool<QuerySetTag, GLQuerySet> mQuerySets;
+  GLenum mActiveQueryTarget = 0;
+  bool mTimestampQueriesUnusable = false;
   HandlePool<FenceTag, GLFence> mFences;
   HandlePool<SemaphoreTag, GLSemaphore> mSemaphores;
   HandlePool<SwapchainTag, GLSwapchain> mSwapchains;
