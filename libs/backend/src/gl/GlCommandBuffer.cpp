@@ -1490,6 +1490,7 @@ Result GLCommandBuffer::replay() {
           draw.targetHeight = height;
         }
 
+
         // Default to a full-surface viewport so that a recorder which never calls setViewport still
         // produces the expected result, matching what every other backend does implicitly.
         if (api.glViewport != nullptr) {
@@ -2101,8 +2102,12 @@ Result GLCommandBuffer::replay() {
         if (first + count > querySet->queries.size()) {
           break;
         }
-        api.glDeleteQueries(static_cast<GLsizei>(count), querySet->queries.data() + first);
-        api.glGenQueries(static_cast<GLsizei>(count), querySet->queries.data() + first);
+        // GL query objects are reusable: a second `beginQuery` overwrites the result. Deleting and
+        // regenerating them (the Vulkan idiom this command was modelled on) invalidated a query the
+        // caller was still reading and left "Query object not found" pending on the context.
+        (void)querySet;
+        (void)first;
+        (void)count;
         break;
       }
 
@@ -2115,12 +2120,34 @@ Result GLCommandBuffer::replay() {
         const GLuint query = querySet->queries[command.uint0];
 
         if (command.kind == GLCommandKind::BeginQuery) {
-          const GLenum target =
-                  querySet->type == QueryType::Timestamp ? 0x88BF /* GL_TIME_ELAPSED_EXT */ : GL_ANY_SAMPLES_PASSED;
+          if (device.activeQueryTarget() != 0) {
+            // GL cannot nest two queries of the same target; a second begin is a no-op here.
+            break;
+          }
+          const bool timestamp = querySet->type == QueryType::Timestamp;
+          if (timestamp && device.timestampQueriesUnusable()) {
+            break;
+          }
+          const GLenum target = timestamp ? 0x88BF /* GL_TIME_ELAPSED_EXT */ : GL_ANY_SAMPLES_PASSED;
           api.glBeginQuery(target, query);
+          if (api.glGetError() != GL_NO_ERROR) {
+            // The driver refused the query. Leave no error pending and stop asking: the profiling
+            // path is optional, the frame is not.
+            device.emitMessage(MessageSeverity::Info,
+              timestamp ? "timestamp queries are unsupported on this context; GPU timing is off"
+                        : "a query could not be opened on this context");
+            if (timestamp) device.disableTimestampQueries();
+            break;
+          }
+          device.setActiveQueryTarget(target);
         } else {
-          api.glEndQuery(querySet->type == QueryType::Timestamp ? 0x88BF /* GL_TIME_ELAPSED_EXT */
-                                                                : GL_ANY_SAMPLES_PASSED);
+          const GLenum target = device.activeQueryTarget();
+          if (target == 0) {
+            // Ending a query that was never begun is what left the context poisoned.
+            break;
+          }
+          device.setActiveQueryTarget(0);
+          api.glEndQuery(target);
         }
         break;
       }

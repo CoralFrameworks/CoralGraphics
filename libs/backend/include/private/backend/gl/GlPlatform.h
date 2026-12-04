@@ -205,6 +205,16 @@ class GlPlatform {
   /** @return the drawable size, querying the window system when the descriptor did not pin one. */
   [[nodiscard]] Extent2D querySurfaceSize() const;
 
+  /**
+   * Re-pins the surface size after the window was resized.
+   *
+   * `querySurfaceSize()` returns the pinned descriptor when it is set, because re-querying every frame
+   * races a resize; a resize therefore has to move the pin, or every later frame keeps reporting the
+   * size the window had when the context was created (the page then draws at the old size and the
+   * window shows black where the two disagree).
+   */
+  void setSurfaceSize(uint32_t width, uint32_t height) noexcept;
+
   /** @return the platform context handles and dialect. */
   [[nodiscard]] const GlPlatformContext& context() const noexcept { return mContext; }
 
