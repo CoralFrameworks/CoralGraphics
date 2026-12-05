@@ -152,7 +152,6 @@ else ()
 endif ()
 option(CORAL_BACKEND_SUPPORTS_SPIRV_CROSS "Build SPIRV-Cross" ON)
 option(CORAL_BACKEND_SUPPORTS_SHADERC "Build shaderc" ON)
-option(CORAL_SUPPORTS_FFMPEG "Build FFmpeg integration" OFF)
 
 # effect is the render-graph layer used by CoralPlayback and the application's media pipeline. CoralUI
 # and GUI-only consumers do not need it; set this OFF to omit its archive and platform targets.
