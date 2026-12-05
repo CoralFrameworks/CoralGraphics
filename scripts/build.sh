@@ -143,7 +143,7 @@ if [ "$TESTS" = ON ]; then
   # registered without the executables this build produces; `ctest` reports them as Not Run, which
   # is not a failure of this repository. The named set is the framework suites plus the demos the
   # examples project registers.
-  TEST_FILTER='^(test_(graphics|backend|geometry|effect)|effect_|mac_demo_verify|graphics_demo_|vulkan_demo_|linux_demo_|lottie_player_|fuzz_parsers_smoke)'
+  TEST_FILTER='^(test_(graphics|backend|geometry|effect)|effect_|job_system_demo|mac_demo_verify|graphics_demo_|vulkan_demo_|linux_demo_|lottie_player_|fuzz_parsers_smoke)'
   ctest --test-dir "$BUILD_DIR" -R "$TEST_FILTER" --output-on-failure
 fi
 

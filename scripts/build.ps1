@@ -119,7 +119,7 @@ if (-not $NoTests) {
     # Only CoralGraphics' own suites and demos. A standalone configure also adds the dependency
     # repositories' tests, and several of those are registered without the executables this build
     # produces; ctest reports them as Not Run, which is not a failure of this repository.
-    $testFilter = '^(test_(graphics|backend|geometry|effect)|effect_|mac_demo_verify|graphics_demo_|vulkan_demo_|linux_demo_|lottie_player_|fuzz_parsers_smoke)'
+    $testFilter = '^(test_(graphics|backend|geometry|effect)|effect_|job_system_demo|mac_demo_verify|graphics_demo_|vulkan_demo_|linux_demo_|lottie_player_|fuzz_parsers_smoke)'
     Invoke-Native -Arguments @('ctest', '--test-dir', $BuildPath, '-C', $Configuration, '-R', $testFilter, '--output-on-failure')
 }
 

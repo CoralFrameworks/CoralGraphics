@@ -51,7 +51,7 @@
 #include <private/graphics/EdgeCoverage.h>
 #include <private/gpu/ImageAtlas.h>
 
-#include <coral/utils/JobSystem.h>
+#include <coral/gpu/JobSystem.h>
 #include <coral/gpu/Surface.h>
 
 #include <coral/graphics/Canvas.h>
@@ -4750,7 +4750,7 @@ TEST(GpuSurface, TheJobSystemPrecompilesTheSameFrameAsOneThread) {
     }
   };
 
-  const auto render = [&](utils::JobSystem* jobs) {
+  const auto render = [&](graphics::gpu::JobSystem* jobs) {
     graphics::gpu::SurfaceConfiguration configuration;
     configuration.width = kWidth;
     configuration.height = kHeight;
@@ -4764,7 +4764,7 @@ TEST(GpuSurface, TheJobSystemPrecompilesTheSameFrameAsOneThread) {
     return surface->snapshot();
   };
 
-  utils::JobSystem pool(0);
+  graphics::gpu::JobSystem pool(0);
   const graphics::Bitmap parallel = render(&pool);
   if (parallel.isEmpty()) GTEST_SKIP() << "no GPU device could be brought up in this environment";
   const graphics::Bitmap serial = render(nullptr);
@@ -4852,7 +4852,7 @@ TEST(GpuSurface, ParallelCoverageFieldGenerationMatchesTheSerialOne) {
     double renderMilliseconds = 0.0;
   };
 
-  const auto measure = [&](utils::JobSystem* jobs) {
+  const auto measure = [&](graphics::gpu::JobSystem* jobs) {
     Measurement measurement;
     graphics::gpu::SurfaceConfiguration configuration;
     configuration.width = kWidth;
@@ -4875,7 +4875,7 @@ TEST(GpuSurface, ParallelCoverageFieldGenerationMatchesTheSerialOne) {
     return measurement;
   };
 
-  utils::JobSystem pool(0);
+  graphics::gpu::JobSystem pool(0);
   const Measurement parallel = measure(&pool);
   if (parallel.pixels.isEmpty()) GTEST_SKIP() << "no GPU device could be brought up in this environment";
   const Measurement serial = measure(nullptr);
@@ -6893,7 +6893,7 @@ TEST(GpuSurface, TheJobSystemBalancesAParallelForByCost) {
     uint32_t id = 0;
   };
 
-  utils::JobSystem pool(0);
+  graphics::gpu::JobSystem pool(0);
   const uint32_t pieces = std::min<uint32_t>(pool.workerCount(), 4096u);
   ASSERT_GT(pieces, 1u) << "a pool of one thread cannot be unbalanced, so this test says nothing";
 
@@ -6963,7 +6963,7 @@ TEST(GpuSurface, TheJobPoolSpreadsTrivialWorkAcrossItsWorkers) {
     }
   };
 
-  const auto run = [&](utils::JobSystem* pool, const uint32_t grain) {
+  const auto run = [&](graphics::gpu::JobSystem* pool, const uint32_t grain) {
     std::atomic<uint32_t> visited { 0 };
     const auto start = std::chrono::steady_clock::now();
     if (pool != nullptr) {
@@ -6978,7 +6978,7 @@ TEST(GpuSurface, TheJobPoolSpreadsTrivialWorkAcrossItsWorkers) {
     return std::pair<double, uint32_t> { milliseconds, visited.load() };
   };
 
-  utils::JobSystem pool(0);
+  graphics::gpu::JobSystem pool(0);
   const auto [serialMs, serialVisited] = run(nullptr, kItems);
   const auto [grain1Ms, grain1Visited] = run(&pool, 1);
   const auto [grain32Ms, grain32Visited] = run(&pool, 32);
@@ -7008,7 +7008,7 @@ TEST(GpuSurface, ALargeFieldIsBandedAndStillMatchesTheSerialOne) {
     canvas.restore();
   };
 
-  const auto snapshot = [&](utils::JobSystem* jobs) {
+  const auto snapshot = [&](graphics::gpu::JobSystem* jobs) {
     graphics::gpu::SurfaceConfiguration configuration;
     configuration.width = kSize;
     configuration.height = kSize;
@@ -7031,7 +7031,7 @@ TEST(GpuSurface, ALargeFieldIsBandedAndStillMatchesTheSerialOne) {
             surface->lastFrameCoverageFieldMilliseconds() };
   };
 
-  utils::JobSystem pool(0);
+  graphics::gpu::JobSystem pool(0);
   const auto [serial, serialMs] = snapshot(nullptr);
   if (serial.isEmpty()) GTEST_SKIP() << "no GPU device could be brought up in this environment";
   const auto [pooled, pooledMs] = snapshot(&pool);
@@ -7617,7 +7617,7 @@ TEST(GpuSurface, AWorkerPoolDoesNotChangeASinglePixel) {
   auto serial = graphics::gpu::Surface::make(kSize, kSize);
   if (serial == nullptr) GTEST_SKIP() << "no GPU device could be brought up in this environment";
 
-  utils::JobSystem jobs;
+  graphics::gpu::JobSystem jobs;
   graphics::gpu::SurfaceConfiguration configuration;
   configuration.width = kSize;
   configuration.height = kSize;

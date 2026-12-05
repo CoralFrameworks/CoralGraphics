@@ -30,12 +30,9 @@
 #include <memory>
 #include <string>
 
-namespace utils {
-class JobSystem;
-} // namespace utils
-
 namespace graphics::gpu {
 
+class JobSystem;
 struct DrawList;
 
 /**
@@ -202,7 +199,7 @@ public:
    *                  Borrowed, never owned: a renderer that already has a pool wants its frames to
    *                  share it, and a context that owned one would start a second pool per surface.
    */
-  backend::Result initialize(backend::Device* device, backend::Backend preferred, utils::JobSystem* jobs,
+  backend::Result initialize(backend::Device* device, backend::Backend preferred, JobSystem* jobs,
     backend::DebugMessageCallback diagnostics = nullptr, void* diagnosticsUserData = nullptr,
     uint32_t maxFramesInFlight = 1);
 
@@ -317,7 +314,7 @@ public:
   [[nodiscard]] backend::Result waitIdle();
 
   /** @return the pool the precompile stage runs on, which is null when recording is single-threaded. */
-  [[nodiscard]] utils::JobSystem* jobSystem() const noexcept { return mJobs; }
+  [[nodiscard]] JobSystem* jobSystem() const noexcept { return mJobs; }
 
   /** @return how many frames have been submitted, for diagnostics. */
   [[nodiscard]] uint64_t frameCount() const noexcept { return mFrameCount; }
@@ -488,7 +485,7 @@ private:
   backend::Device* mDevice = nullptr;
   /** True when this context created the device and must therefore destroy it. */
   bool mOwnsDevice = false;
-  utils::JobSystem* mJobs = nullptr;
+  JobSystem* mJobs = nullptr;
   uint64_t mFrameCount = 0;
   FrameStats mStats;
 };

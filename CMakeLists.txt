@@ -276,6 +276,7 @@ set(PUBLIC_HDRS
     ${PUBLIC_HDR_DIR}/coral/gpu/Buffer.h
     ${PUBLIC_HDR_DIR}/coral/gpu/Context.h
     ${PUBLIC_HDR_DIR}/coral/gpu/DrawList.h
+    ${PUBLIC_HDR_DIR}/coral/gpu/JobSystem.h
     ${PUBLIC_HDR_DIR}/coral/gpu/Layer.h
     ${PUBLIC_HDR_DIR}/coral/gpu/Recorder.h
     ${PUBLIC_HDR_DIR}/coral/gpu/Shader.h
@@ -385,6 +386,7 @@ set(SRCS
     src/gpu/ContextState.cpp
     src/gpu/GpuRenderer.cpp
     src/gpu/GpuSurface.cpp
+    src/gpu/JobSystem.cpp
     src/gpu/ListBake.cpp
     src/gpu/ContextGroup.cpp
     src/gpu/WindowSurface.cpp
@@ -895,6 +897,7 @@ if (CORAL_BUILD_TESTS)
       tests/test_ImageFilter.cpp
       tests/test_ImageGenerator.cpp
       tests/test_Intersection.cpp
+      tests/test_JobSystem.cpp
       tests/test_PathOps.cpp
       tests/test_Xml.cpp
       tests/test_SvgTypes.cpp

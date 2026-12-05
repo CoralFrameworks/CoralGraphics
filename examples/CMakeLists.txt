@@ -72,6 +72,7 @@ option(CORAL_GRAPHICS_EXAMPLES_TOOLS "Build the example project's diagnostic too
 enable_testing()
 
 add_subdirectory(graphics)
+add_subdirectory(jobs)
 
 if (CORAL_GRAPHICS_WITH_EFFECT)
   add_subdirectory(effect)

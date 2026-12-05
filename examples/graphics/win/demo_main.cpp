@@ -45,7 +45,7 @@
 
 #include <chrono>
 #include <cmath>
-#include <coral/utils/JobSystem.h>
+#include <coral/gpu/JobSystem.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -577,7 +577,7 @@ GpuFrame renderGpu(const demo::LoadedResources& loaded, const backend::Backend p
   //
   // Note what the pool does *not* affect: the recording. A `DrawList` is filled on the calling thread either way, which
   // is the "N recorders + one submitter" model the framework documents rather than a threading mode of this program.
-  std::optional<utils::JobSystem> pool;
+  std::optional<graphics::gpu::JobSystem> pool;
   if (jobs >= 0) {
     pool.emplace(static_cast<uint32_t>(jobs));
     configuration.jobSystem = &*pool;

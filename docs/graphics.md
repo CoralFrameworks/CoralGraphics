@@ -61,12 +61,14 @@ CoralGraphics/
 ├── include/coral/gpu/                    # the facade's public API - what clients include
 │   ├── Context.h                   # Context, ContextConfiguration
 │   ├── Buffer.h                    # Buffer, VertexBuffer, IndexBuffer, UniformBuffer
+│   ├── JobSystem.h                 # the renderer's CPU work-stealing pool
 │   ├── Shader.h                    # Shader and its reflected bindings
 │   ├── Types.h                     # Result, IndexFormat, PixelFormat and friends
 │   └── Fence.h, Sampler.h, Texture.h, Viewport.h, InstanceBuffer.h   # not wrapped yet
 ├── src/                            # the facade's implementation
 │   ├── Context.cpp                 # device creation, buffer and shader factories
 │   ├── Buffer.cpp                  # resource lifetime, host writes
+│   ├── JobSystem.cpp               # the pool the renderer and its callers share
 │   ├── Shader.cpp                  # shader lifetime, binding lookup
 │   ├── ContextState.h/.cpp         # the device a resource keeps alive; internal
 │   └── Types.cpp                   # result names
@@ -135,6 +137,15 @@ a format is decoded does not force every client to recompile.
 installed together so that `Context::device()` is usable. Neither may contain a native API type. The only native interop
 is `NativeTexture` / `NativeBuffer`, which carry a `void*` and a `void* context`, and `SurfaceDescriptor`, which carries
 `void*` handles for the platform window. That rule is what keeps a backend a build-time choice.
+
+`include/coral/gpu/JobSystem.h` is the one concurrency primitive the facade publishes, and it is here
+rather than in `coral/utils` on purpose. It is the renderer's CPU pool, not a general executor: its
+per-worker deques, its waiting-task-runs-work rule and its one-level range split exist for the nested
+splits of `GpuRenderer`, and its only supported use outside this module is the borrowed
+`SurfaceConfiguration::jobSystem` pointer a UI layer or an application passes in. Keeping the class in
+`graphics::gpu` means a non-graphics consumer cannot reach for it as `utils::JobSystem` and quietly
+turn it into the application's thread pool; adding the features such a consumer would want (yield,
+cancellation, coroutines) would make the renderer's hot path worse, which is why they are not here.
 
 `include/private/` holds headers shared across `src/` directories. They live under `include` rather than `src` because
 their location then *says* they are internal: the path a caller writes to reach one, `<private/graphics/Rasterizer.h>`,
@@ -283,6 +294,18 @@ dereferences freed state.
 `Context` handle while a buffer is alive keeps the device running. The device is released once, after
 the last resource lets go. In the backend there is no such protection: handles are values and a device
 is freed when it is deleted, which is why the facade exists.
+
+**Threading, and the one pool.** CPU parallelism inside the renderer is `gpu::JobSystem`'s, and the
+class is deliberately shaped for that and nothing else. Every worker owns a deque; a worker pushes and
+pops at the back and thieves take from the front; a `wait` on a worker runs the jobs it is waiting for
+instead of sleeping, which is what keeps a recursive split from deadlocking on a one-worker pool. The
+public entry points follow from that: `parallelFor` cuts a range into at most one contiguous piece per
+worker and runs the first piece on the caller, `balanceByCost` chooses the order of items whose costs
+differ, and `submit`/`Counter` exists for the dispatch-then-wait-once shape. None of it is a general
+executor: there is no yield, no cancellation and no coroutine support, and a non-renderer workload
+should use its own threads rather than this pool. A `SurfaceConfiguration::jobSystem` is borrowed, not
+owned, so several surfaces can share one pool -- which is exactly how CoralUI and the demos hand the
+renderer a pool they own.
 
 **Diagnostics.** Every rejection and every downgrade goes through `Device::emitMessage`, which routes
 to a `DebugMessageCallback` when installed and to the engine log otherwise. Nothing fails silently  -- 
@@ -1308,6 +1331,7 @@ target. 879 tests in total across the whole tree, all passing:
 | `test_ColorSpace.cpp`, `test_IccProfile.cpp` | Colour spaces, and the ICC profile reader and writer | no |
 | `test_ColorFilter.cpp`, `test_MaskFilter.cpp`, `test_PathEffect.cpp`, `test_ImageFilter.cpp` | The four filters, one per stage they act at | no |
 | `test_Picture.cpp`, `test_Stream.cpp` | Recording and replaying drawing calls, and byte streams | no |
+| `test_JobSystem.cpp` | The renderer's work-stealing pool: every index visited once, work observed on more than one thread, a one-worker split, nested splits, the async join and a counter shared by many submitters | no |
 | `test_SamplingOptions.cpp`, `test_StrokeRec.cpp`, `test_Tables.cpp`, `test_YUVAInfo.cpp` | Translated value types: sampling and cubic filters, stroke resolution, colour and data tables, YUV plane layout | no |
 
 `test_geometry` - 183 tests, the value types:

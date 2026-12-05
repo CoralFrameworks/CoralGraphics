@@ -30,7 +30,7 @@
 // form, and the rasteriser's type stops at this file's edge.
 #include <private/graphics/EdgeCoverage.h>
 
-#include <coral/utils/JobSystem.h>
+#include <coral/gpu/JobSystem.h>
 
 #include <atomic>
 #include <algorithm>
@@ -1117,7 +1117,7 @@ backend::Result GpuRenderer::uploadSdfPattern() {
   return backend::Result::Success;
 }
 backend::Result GpuRenderer::initialize(backend::Device* borrowedDevice, const backend::Backend preferred,
-  utils::JobSystem* jobs, const backend::DebugMessageCallback diagnostics, void* const diagnosticsUserData) {
+  JobSystem* jobs, const backend::DebugMessageCallback diagnostics, void* const diagnosticsUserData) {
   if (mDevice != nullptr) {
     return backend::Result::Error;
   }

@@ -12,6 +12,7 @@ examples/
 ├── graphics/
 │   ├── win/              # the console scene demo, the Vulkan verification demo, the Lottie player
 │   └── linux/            # the X11/Wayland demo and the Lottie player
+├── jobs/                 # the JobSystem demo: parallelFor, submit and Counter
 └── effect/               # the effect render-graph demos and its benchmark
 ```
 
@@ -79,6 +80,10 @@ out/examples/bin/effect_mac_demo --backend opengl
 container, or in a session with no display. The windowed programs and the effect demos are where a
 display or a GPU is the subject.
 
+`job_system_demo` is the graphics module's CPU pool on its own: no device, no window and no display,
+so it runs anywhere. It is the shortest example of the `SurfaceConfiguration::jobSystem` argument the
+other demos pass when they want the renderer's CPU stages parallel.
+
 On macOS the demo project builds `mac_demo` from `coral/graphics/mac/` and `effect_demo`,
 `effect_benchmark` and `effect_mac_demo` from `effect/`. `mac_demo` is the Cocoa window and has two
 forms: by default it is a plain `NSView` whose backing layer is a `CAMetalLayer`, handed to
@@ -116,6 +121,7 @@ registered:
 | `graphics_demo_raster` | the rasterizer and the PNG codec produce the demo picture |
 | `vulkan_demo_checks`, `vulkan_demo_checks_render_pass` | the Vulkan backend draws and reads back the measured colours, through both the dynamic-rendering and render-pass paths |
 | `mac_demo_verify`, `mac_demo_verify_metal`, `mac_demo_verify_opengl` | the window scene renders and reads back through the offscreen device, once per backend (the first row follows the platform, which is Metal) |
+| `job_system_demo` | `parallelFor` visits every index once and a `submit`/`Counter` batch is joined by one `wait` |
 | `effect_demo` | the effect graph runs end to end |
 | `effect_mac_demo`, `effect_mac_demo_metal`, `effect_mac_demo_opengl` | on macOS: the colour bars are right, and the backends produce the same frame (the per-backend rows pin one backend each) |
 | `effect_window_demo`, `effect_transition_demo` | the Windows swap-chain output and the preload/transition path |

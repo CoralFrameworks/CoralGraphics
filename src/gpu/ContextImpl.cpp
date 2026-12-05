@@ -63,7 +63,7 @@ backend::Device* ContextImpl::releaseDevice() {
 }
 
 backend::Result ContextImpl::initialize(backend::Device* device, const backend::Backend preferred,
-        utils::JobSystem* jobs, const backend::DebugMessageCallback diagnostics, void* const diagnosticsUserData,
+        JobSystem* jobs, const backend::DebugMessageCallback diagnostics, void* const diagnosticsUserData,
         const uint32_t maxFramesInFlight) {
   if (mRenderer != nullptr && mRenderer->isValid()) {
     return backend::Result::Error;

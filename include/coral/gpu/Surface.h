@@ -37,13 +37,10 @@ namespace backend {
 class Device;
 } // namespace backend
 
-namespace utils {
-class JobSystem;
-} // namespace utils
-
 namespace graphics::gpu {
 
 class ContextImpl;
+class JobSystem;
 class Recorder;
 struct RenderTarget;
 struct RenderTargetDescription;
@@ -111,7 +108,7 @@ struct SurfaceConfiguration {
    * started its own would quietly multiply the thread count by the number of surfaces. This is also the switch
    * a test flips to prove the parallel and serial paths produce the same pixels.
    */
-  utils::JobSystem* jobSystem = nullptr;
+  JobSystem* jobSystem = nullptr;
 
   /**
    * Maximum frames the CPU may run ahead of the GPU; 1 keeps the historical synchronous path.

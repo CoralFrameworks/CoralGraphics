@@ -31,11 +31,9 @@
 #include <vector>
 #include <string>
 
-namespace utils {
-class JobSystem;
-} // namespace utils
-
 namespace graphics::gpu {
+
+class JobSystem;
 
 /**
  * Renders into a **native window** and presents, instead of rendering offscreen and reading back.
@@ -149,7 +147,7 @@ class WindowSurface final {
      *
      * **Borrowed**: the caller keeps it alive for as long as this surface, because the renderer holds the pointer.
      */
-    utils::JobSystem* jobSystem = nullptr;
+    JobSystem* jobSystem = nullptr;
 
     backend::Backend preferred = backend::Backend::Null;
     backend::PresentMode presentMode = backend::PresentMode::Fifo;

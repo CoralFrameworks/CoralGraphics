@@ -140,7 +140,7 @@ public:
   GpuRenderer& operator=(GpuRenderer&&) = delete;
 
   /** @see ContextImpl::initialize. Never throws; every failure is a `Result`. */
-  backend::Result initialize(backend::Device* borrowedDevice, backend::Backend preferred, utils::JobSystem* jobs,
+  backend::Result initialize(backend::Device* borrowedDevice, backend::Backend preferred, JobSystem* jobs,
     backend::DebugMessageCallback diagnostics = nullptr, void* diagnosticsUserData = nullptr);
 
   /** @return true when a device is live and every shader the renderer needs was found. */
@@ -1256,7 +1256,7 @@ private:
    * destroyed in reverse declaration order, and every resource in this class belongs to the device.
    */
   std::unique_ptr<backend::Device> mOwnedDevice;
-  utils::JobSystem* mJobs = nullptr;
+  JobSystem* mJobs = nullptr;
 
   bool mReady = false;
   size_t mEmbeddedShaderCount = 0;
