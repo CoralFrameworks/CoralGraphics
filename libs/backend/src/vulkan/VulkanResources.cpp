@@ -1156,6 +1156,48 @@ bool VulkanDevice::supportsNativeTextureImport(const NativeTextureKind kind) con
   return false;
 }
 
+bool VulkanDevice::supportsNativeYuvTextureImport(const NativeTextureKind kind, const YuvFormat format) const {
+#if defined(_WIN32)
+  if (kind != NativeTextureKind::Direct3D11Texture || format == YuvFormat::Undefined) return false;
+  if (!supportsNativeTextureImport(kind)) return false;
+  const VkFormat vkFormat = toVkFormat(format);
+  if (vkFormat == VK_FORMAT_UNDEFINED) return false;
+
+  // The image is created with MUTABLE_FORMAT so its plane views can name the compatible plane formats;
+  // the probe has to ask for the same flags, or a driver that refuses the mutable form would answer yes
+  // here and fail at vkCreateImage.
+  constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  VkPhysicalDeviceExternalImageFormatInfo externalFormat{};
+  externalFormat.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO;
+  externalFormat.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+
+  VkPhysicalDeviceImageFormatInfo2 formatInfo{};
+  formatInfo.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2;
+  formatInfo.pNext = &externalFormat;
+  formatInfo.format = vkFormat;
+  formatInfo.type = VK_IMAGE_TYPE_2D;
+  formatInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+  formatInfo.usage = usage;
+  formatInfo.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+
+  VkExternalImageFormatProperties externalProperties{};
+  externalProperties.sType = VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES;
+  VkImageFormatProperties2 imageFormatProperties{};
+  imageFormatProperties.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2;
+  imageFormatProperties.pNext = &externalProperties;
+  if (mApi->vkGetPhysicalDeviceImageFormatProperties2(mPhysicalDevice, &formatInfo, &imageFormatProperties) !=
+      VK_SUCCESS) {
+    return false;
+  }
+  return (externalProperties.externalMemoryProperties.externalMemoryFeatures &
+          VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) != 0;
+#else
+  (void) kind;
+  (void) format;
+  return false;
+#endif
+}
+
 bool VulkanDevice::supportsYuvHardwareBufferImport() const {
 #if defined(__ANDROID__)
   // The YUV path additionally needs the sampler conversion entry point; the AHB import alone is not

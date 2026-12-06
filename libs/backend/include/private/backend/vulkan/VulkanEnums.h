@@ -75,6 +75,19 @@ template<typename Handle>
 /** @return the VkFormat for @p format, or VK_FORMAT_UNDEFINED when the RHI format has no equivalent. */
 [[nodiscard]] VkFormat toVkFormat(PixelFormat format) noexcept;
 
+/** @return the multi-planar VkFormat for @p format, or VK_FORMAT_UNDEFINED for `Undefined`. */
+[[nodiscard]] VkFormat toVkFormat(YuvFormat format) noexcept;
+
+/**
+ * @return the compatible format of @p plane inside the multi-planar @p format.
+ *
+ * NV12 plane 0/1 are R8_UNORM/R8G8_UNORM; P010 plane 0/1 are R10X6_UNORM_PACK16 and
+ * R10X6G10X6_UNORM_2PACK16, which is what `VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16`
+ * declares in the Vulkan format table. `VK_FORMAT_UNDEFINED` means @p plane or @p format is not a
+ * two-plane 4:2:0 format this backend imports.
+ */
+[[nodiscard]] VkFormat planeVkFormat(VkFormat format, uint32_t plane) noexcept;
+
 /** @return true when @p format is a depth or depth/stencil format. */
 [[nodiscard]] bool isDepthFormat(PixelFormat format) noexcept;
 

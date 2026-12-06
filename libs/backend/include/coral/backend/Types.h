@@ -597,6 +597,23 @@ enum class ChromaLocation : uint8_t {
 };
 
 /**
+ * A bi-planar 4:2:0 layout a platform image can expose through native import.
+ *
+ * This is deliberately separate from `PixelFormat`: a multi-planar image has no single pixel format --
+ * the driver describes it as a luma plane and a chroma plane. A consumer either reads the planes through
+ * two views (`TextureViewDescriptor::plane`) or samples the whole image through a sampler YCbCr
+ * conversion; `YcbcrConversionDescriptor::yuvFormat` says which layout a conversion is for.
+ * `Undefined` means the image is an ordinary colour texture described by `NativeTextureDescriptor::format`.
+ */
+enum class YuvFormat : uint8_t {
+  Undefined,
+  /** NV12: R8 luma, R8G8 chroma, 8-bit limited range. */
+  Nv12,
+  /** P010: R10X6 luma and R10X6G10X6 chroma in 16-bit words, 10-bit limited range. */
+  P010,
+};
+
+/**
  * How a YUV image is converted to RGB when it is sampled.
  *
  * The conversion is a property of the *image* as much as of the sampler: an image imported with an external
@@ -609,6 +626,14 @@ struct YcbcrConversionDescriptor {
   ChromaLocation xChromaOffset = ChromaLocation::CositedEven;
   ChromaLocation yChromaOffset = ChromaLocation::CositedEven;
   /**
+   * The multi-planar layout this conversion reads, when the image has a real Vulkan format.
+   *
+   * `Nv12` and `P010` are imported as multi-planar VkImages, whose plane offsets the driver knows; a
+   * conversion over one turns the sampled Y/Cb/Cr into RGB. `Undefined` keeps the external-format path,
+   * where the driver, not the caller, names the format.
+   */
+  YuvFormat yuvFormat = YuvFormat::Undefined;
+  /**
    * The driver's opaque external format for the image, as reported when it was imported, or 0 when the
    * image has a real pixel format and the conversion only describes how to read its channels.
    */
@@ -619,7 +644,8 @@ struct YcbcrConversionDescriptor {
   friend constexpr bool operator==(const YcbcrConversionDescriptor& a,
           const YcbcrConversionDescriptor& b) noexcept {
     return a.model == b.model && a.range == b.range && a.xChromaOffset == b.xChromaOffset &&
-           a.yChromaOffset == b.yChromaOffset && a.externalFormat == b.externalFormat &&
+           a.yChromaOffset == b.yChromaOffset && a.yuvFormat == b.yuvFormat &&
+           a.externalFormat == b.externalFormat &&
            a.forceExplicitReconstruction == b.forceExplicitReconstruction;
   }
   friend constexpr bool operator!=(const YcbcrConversionDescriptor& a,

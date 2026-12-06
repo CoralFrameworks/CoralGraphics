@@ -1153,6 +1153,10 @@ Result GLDevice::createTextureView(const TextureViewDescriptor& descriptor, Text
   }
   *outView = TextureViewHandle::invalid();
 
+  // The plane views exist to read a Vulkan multi-planar image imported from D3D11; OpenGL has no
+  // equivalent layout and its sampler would read the luma plane's bytes as a colour format.
+  if (descriptor.plane.has_value()) return Result::Unsupported;
+
   if (!mTextures.isAlive(descriptor.texture)) {
     return Result::InvalidHandle;
   }

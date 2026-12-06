@@ -27,6 +27,7 @@
 
 #include <d3d11.h>
 #include <d3d11_1.h>
+#include <d3dcompiler.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 
@@ -41,6 +42,7 @@
 #include <iterator>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -58,6 +60,13 @@ struct WindowsD3D11InputNode::State {
     RenderTime timestamp;
     uint32_t version = 0;
     std::shared_ptr<void> lifetime;
+    bool p010 = false;
+    bool fullRange = false;
+    bool bt2020 = false;
+    bool hdr = false;
+    EffectHdrTransfer hdrTransfer = EffectHdrTransfer::PQ;
+    uint32_t maxCll = 0;
+    uint32_t maxFall = 0;
   };
 
   State(ID3D11Texture2D* source, const uint32_t w, const uint32_t h, const EffectPixelFormat f,
@@ -79,10 +88,23 @@ struct WindowsD3D11InputNode::State {
   bool repeat = true;
   RenderTime timestamp;
   bool hasTimestamp = false;
+  EffectToneMapMode toneMapMode = EffectToneMapMode::Gt7;
+  float exposure = 1.0f;
+  float paperWhiteNits = 250.0f;
+  bool lastP010 = false;
+  bool lastFullRange = false;
+  bool lastBt2020 = false;
+  bool lastHdr = false;
+  EffectHdrTransfer lastHdrTransfer = EffectHdrTransfer::PQ;
+  uint32_t lastMaxCll = 0;
+  uint32_t lastMaxFall = 0;
   std::deque<QueuedTexture> queue;
   uint32_t capacity = 4;
   EffectBackpressureMode backpressure = EffectBackpressureMode::DropOldest;
   std::atomic_bool zeroCopy { false };
+  /** Optional producer device for a texture that cannot be shared by handle. */
+  ComPtr<ID3D11Device> borrowedDevice;
+  ComPtr<ID3D11DeviceContext> borrowedContext;
 };
 
 namespace {
@@ -96,6 +118,17 @@ backend::PixelFormat toPixelFormat(const EffectPixelFormat format) noexcept {
     default:
       return backend::PixelFormat::Undefined;
   }
+}
+
+/** True for the two bi-planar decoder layouts the effect's YUV conversion understands. */
+bool isBiPlanarFormat(const DXGI_FORMAT format) noexcept {
+  return format == DXGI_FORMAT_NV12 || format == DXGI_FORMAT_P010;
+}
+
+backend::YuvFormat yuvFormatFor(const DXGI_FORMAT format) noexcept {
+  if (format == DXGI_FORMAT_P010) return backend::YuvFormat::P010;
+  if (format == DXGI_FORMAT_NV12) return backend::YuvFormat::Nv12;
+  return backend::YuvFormat::Undefined;
 }
 
 class WindowsD3D11Runtime final : public detail::InputRuntime {
@@ -119,8 +152,21 @@ public:
     bool hasTimestamp = false;
     std::shared_ptr<void> lifetime;
     bool fromQueue = false;
+    bool p010 = false;
+    bool fullRange = false;
+    bool bt2020 = false;
+    bool hdr = false;
+    EffectHdrTransfer hdrTransfer = EffectHdrTransfer::PQ;
+    uint32_t maxCll = 0;
+    uint32_t maxFall = 0;
+    EffectToneMapMode toneMapMode = EffectToneMapMode::Gt7;
+    float exposure = 1.0f;
+    float paperWhiteNits = 250.0f;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
+      toneMapMode = mState->toneMapMode;
+      exposure = mState->exposure;
+      paperWhiteNits = mState->paperWhiteNits;
       if (!mState->queue.empty()) {
         WindowsD3D11InputNode::State::QueuedTexture queued = std::move(mState->queue.front());
         mState->queue.pop_front();
@@ -133,6 +179,13 @@ public:
         hasTimestamp = true;
         lifetime = std::move(queued.lifetime);
         fromQueue = true;
+        p010 = queued.p010;
+        fullRange = queued.fullRange;
+        bt2020 = queued.bt2020;
+        hdr = queued.hdr;
+        hdrTransfer = queued.hdrTransfer;
+        maxCll = queued.maxCll;
+        maxFall = queued.maxFall;
       } else {
         source = mState->texture;
         width = mState->width;
@@ -141,16 +194,37 @@ public:
         version = mState->version;
         timestamp = mState->timestamp;
         hasTimestamp = mState->hasTimestamp;
+        p010 = mState->lastP010;
+        fullRange = mState->lastFullRange;
+        bt2020 = mState->lastBt2020;
+        hdr = mState->lastHdr;
+        hdrTransfer = mState->lastHdrTransfer;
+        maxCll = mState->lastMaxCll;
+        maxFall = mState->lastMaxFall;
       }
     }
     if (source == nullptr || width == 0 || height == 0) {
       error = "the D3D11 input has no source texture";
       return false;
     }
+    D3D11_TEXTURE2D_DESC sourceDescription{};
+    source->GetDesc(&sourceDescription);
+    const bool yuvFrame = isBiPlanarFormat(sourceDescription.Format);
+    if (yuvFrame) {
+      // The texture's own DXGI format is authoritative: a decoder can hand back P010 even when the
+      // producer labelled the frame RGBA, and treating it as RGBA would read one plane as colour.
+      format = EffectPixelFormat::YUV420;
+      p010 = sourceDescription.Format == DXGI_FORMAT_P010;
+    } else if (format == EffectPixelFormat::YUV420) {
+      error = "the D3D11 input was told YUV420 but the texture is not NV12/P010";
+      return false;
+    }
     mDevice = context.core->device();
     mOwner = context.core;
 
-    if (!ensureResources(context, source.Get(), width, height, format, version, error)) return false;
+    if (!ensureResources(context, source.Get(), width, height, format, version, bt2020, fullRange, error)) {
+      return false;
+    }
     if (fromQueue) {
       // The producer's token for the previous "current" image is retired now, with the submission that
       // last sampled it; a continuous engine keeps handing that image back through `repeatLastFrame`, so
@@ -181,8 +255,35 @@ public:
       mState->version = version;
       mState->timestamp = timestamp;
       mState->hasTimestamp = hasTimestamp;
+      mState->lastP010 = p010;
+      mState->lastFullRange = fullRange;
+      mState->lastBt2020 = bt2020;
+      mState->lastHdr = hdr;
+      mState->lastHdrTransfer = hdrTransfer;
+      mState->lastMaxCll = maxCll;
+      mState->lastMaxFall = maxFall;
     }
-    mState->zeroCopy.store(mImported.valid(), std::memory_order_relaxed);
+    mState->zeroCopy.store(mImported.valid() || mImportedYuvFormat != backend::YuvFormat::Undefined,
+                           std::memory_order_relaxed);
+
+    if (mImportedYuvFormat != backend::YuvFormat::Undefined) {
+      const RenderTime effectiveTimestamp = hasTimestamp ? timestamp : context.timestamp;
+      if (!runYuvCompute(width, height, error)) return false;
+      // Full-range camera HLG carries more highlight energy than a limited-range phone file; the
+      // same ACES exposure darkens/desaturates it too far otherwise.
+      const float frameExposure = exposure;
+      if (!context.core->convertYuvNv12Textures(context.commands, mYuvLuma, mYuvChroma,
+              backend::TextureViewHandle::invalid(), backend::TextureViewHandle::invalid(), width, height,
+              !(bt2020 || hdr || p010), fullRange, p010, hdr, hdrTransfer, EffectPixelFormat::RGBA8,
+              toneMapMode, frameExposure, paperWhiteNits, maxCll, maxFall, mConverted, error)) {
+        return false;
+      }
+      view = mConverted.view();
+      view.timestamp = effectiveTimestamp;
+      metadata = detail::FrameAccess::make(detail::allocateFrameId(context), width, height,
+              EffectPixelFormat::RGBA8, EffectColorSpace::SRGB, effectiveTimestamp);
+      return true;
+    }
 
     if (mImported.valid()) {
       view.texture = mImported;
@@ -246,28 +347,34 @@ public:
     mFrameLifetime.reset();
     mRetired.clear();
     mLastSubmission.reset();
-    if (mDevice != nullptr) {
-      for (auto& entry: mImports) {
-        if (entry.second.texture.valid()) mDevice->destroyTexture(entry.second.texture);
-      }
-    }
-    mImports.clear();
-    mImported = backend::TextureHandle::invalid();
+    destroyCachedImports();
+    mConverted.reset();
+    clearImported();
   }
 
   void releaseResources() override {
     mFrameLifetime.reset();
     mRetired.clear();
     mLastSubmission.reset();
-    if (mDevice != nullptr) {
-      for (auto& entry: mImports) {
-        if (entry.second.texture.valid()) mDevice->destroyTexture(entry.second.texture);
-      }
-      if (mFallback.valid()) mDevice->destroyTexture(mFallback);
-    }
-    mImports.clear();
-    mImported = backend::TextureHandle::invalid();
+    destroyCachedImports();
+    if (mDevice != nullptr && mFallback.valid()) mDevice->destroyTexture(mFallback);
+    if (mDevice != nullptr && mYuvLuma.valid()) mDevice->destroyTexture(mYuvLuma);
+    if (mDevice != nullptr && mYuvChroma.valid()) mDevice->destroyTexture(mYuvChroma);
+    mConverted.reset();
+    clearImported();
     mFallback = backend::TextureHandle::invalid();
+    mYuvLuma = backend::TextureHandle::invalid();
+    mYuvChroma = backend::TextureHandle::invalid();
+    mYuvWidth = 0;
+    mYuvHeight = 0;
+    mYuvLumaTexture.Reset();
+    mYuvChromaTexture.Reset();
+    mYuvLumaUav.Reset();
+    mYuvChromaUav.Reset();
+    mSourceYView.Reset();
+    mSourceUVView.Reset();
+    mYuvShader.Reset();
+    mYuvQuery.Reset();
     mFallbackWidth = 0;
     mFallbackHeight = 0;
     mSource.Reset();
@@ -281,10 +388,28 @@ public:
   }
 
 private:
+  void clearImported() {
+    mImported = backend::TextureHandle::invalid();
+    mImportedYuvFormat = backend::YuvFormat::Undefined;
+    mImportedView = backend::TextureViewHandle::invalid();
+    mImportedSampler = backend::TextureSamplerHandle::invalid();
+  }
+
+  void destroyCachedImports() {
+    if (mDevice != nullptr) {
+      for (auto& entry: mImports) {
+        if (entry.second.view.valid()) mDevice->destroyTextureView(entry.second.view);
+        if (entry.second.sampler.valid()) mDevice->destroySampler(entry.second.sampler);
+        if (entry.second.texture.valid()) mDevice->destroyTexture(entry.second.texture);
+      }
+    }
+    mImports.clear();
+  }
+
   bool ensureResources(detail::FrameContext& context, ID3D11Texture2D* const texture, const uint32_t width,
                        const uint32_t height, const EffectPixelFormat format, const uint32_t version,
-                       std::string& error) {
-    if (version == mVersion && (mImported.valid() || mFallback.valid())) return true;
+                       const bool bt2020, const bool fullRange, std::string& error) {
+    if (version == mVersion && (mImported.valid() || mFallback.valid() || mYuvLuma.valid())) return true;
 
     mVersion = version;
     mWidth = width;
@@ -293,13 +418,45 @@ private:
     mDevice = context.core->device();
     mOwner = context.core;
 
-    if (mImported.valid()) {
-      mImported = backend::TextureHandle::invalid();
-    }
+    if (mImported.valid()) clearImported();
     const auto cached = mImports.find(texture);
     if (cached != mImports.end()) {
       mImported = cached->second.texture;
+      mImportedYuvFormat = cached->second.yuvFormat;
+      mImportedView = cached->second.view;
+      mImportedSampler = cached->second.sampler;
       return true;
+    }
+
+    D3D11_TEXTURE2D_DESC textureDescription{};
+    texture->GetDesc(&textureDescription);
+    ComPtr<ID3D11Device> textureDevice;
+    texture->GetDevice(&textureDevice);
+    bool directSource = false;
+    {
+      const std::lock_guard<std::mutex> lock(mState->mutex);
+      directSource = mState->borrowedDevice != nullptr && textureDevice == mState->borrowedDevice;
+    }
+    if (directSource) {
+      if (!ensureD3D11Device(error)) return false;
+      if (mSource.Get() != texture) {
+        mSource = texture;
+        mSourceYView.Reset();
+        mSourceUVView.Reset();
+      }
+      const backend::YuvFormat directFormat = yuvFormatFor(textureDescription.Format);
+      if (directFormat != backend::YuvFormat::Undefined) {
+        if (!mLoggedDirectP010) {
+          mLoggedDirectP010 = true;
+          MINILOG_INFO("the D3D11 input reads the decoder's {} texture in place: array={} bind={}",
+                       directFormat == backend::YuvFormat::P010 ? "P010" : "NV12",
+                       textureDescription.ArraySize, textureDescription.BindFlags);
+        }
+        if (!ensureYuvGpuResources(width, height, error)) return false;
+        mFallback = backend::TextureHandle::invalid();
+        mImportedYuvFormat = directFormat;
+        return true;
+      }
     }
 
     HANDLE handle = nullptr;
@@ -323,7 +480,25 @@ private:
       return false;
     }
 
-    if (ntHandle && mDevice != nullptr &&
+    const backend::YuvFormat yuvFormat = yuvFormatFor(textureDescription.Format);
+    if (format == EffectPixelFormat::YUV420 && yuvFormat == backend::YuvFormat::Undefined) {
+      if (ntHandle) CloseHandle(handle);
+      error = "the D3D11 texture is not NV12 or P010";
+      return false;
+    }
+    if (yuvFormat != backend::YuvFormat::Undefined) {
+      // The D3D11 NT handle's multi-planar image imports, but neither NVIDIA's plane views nor its
+      // sampler-YCbCr conversion return the chroma plane for a D3D11-imported P010 surface. Upload the
+      // two planes into ordinary R16/R16G16 textures instead; the effect conversion then reads them
+      // with the shader it already uses for an imported NV12 pair.
+      if (!mLoggedYuvPath) {
+        mLoggedYuvPath = true;
+        MINILOG_INFO("the D3D11 input will deinterleave the {}x{} {} planes on the GPU", width, height,
+          yuvFormat == backend::YuvFormat::P010 ? "P010" : "NV12");
+      }
+    }
+
+    if (yuvFormat == backend::YuvFormat::Undefined && ntHandle && mDevice != nullptr &&
         mDevice->supportsNativeTextureImport(backend::NativeTextureKind::Direct3D11Texture)) {
       backend::NativeTextureDescriptor descriptor;
       descriptor.kind = backend::NativeTextureKind::Direct3D11Texture;
@@ -365,14 +540,26 @@ private:
 
     D3D11_TEXTURE2D_DESC sourceDescription{};
     mSource->GetDesc(&sourceDescription);
-    D3D11_TEXTURE2D_DESC staging = sourceDescription;
-    staging.Usage = D3D11_USAGE_STAGING;
-    staging.BindFlags = 0;
-    staging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    staging.MiscFlags = 0;
-    if (FAILED(mD3DDevice->CreateTexture2D(&staging, nullptr, &mStaging)) || mStaging == nullptr) {
-      error = "the D3D11 staging texture could not be created";
-      return false;
+    if (yuvFormat == backend::YuvFormat::Undefined) {
+      D3D11_TEXTURE2D_DESC staging = sourceDescription;
+      staging.Usage = D3D11_USAGE_STAGING;
+      staging.BindFlags = 0;
+      staging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      staging.MiscFlags = 0;
+      if (FAILED(mD3DDevice->CreateTexture2D(&staging, nullptr, &mStaging)) || mStaging == nullptr) {
+        error = "the D3D11 staging texture could not be created";
+        return false;
+      }
+    }
+
+    if (yuvFormat != backend::YuvFormat::Undefined) {
+      // A new source texture needs new P010 plane views; the output ring is reused when the size matches.
+      mSourceYView.Reset();
+      mSourceUVView.Reset();
+      if (!ensureYuvGpuResources(width, height, error)) return false;
+      mFallback = backend::TextureHandle::invalid();
+      mImportedYuvFormat = yuvFormat;
+      return true;
     }
 
     const bool reuseFallback = mFallback.valid() && mFallbackWidth == width && mFallbackHeight == height &&
@@ -397,6 +584,14 @@ private:
 
   bool ensureD3D11Device(std::string& error) {
     if (mD3DDevice != nullptr) return true;
+    {
+      const std::lock_guard<std::mutex> lock(mState->mutex);
+      if (mState->borrowedDevice != nullptr) {
+        mD3DDevice = mState->borrowedDevice;
+        mD3DContext = mState->borrowedContext;
+        return true;
+      }
+    }
     // Do not request 11_1: on a runtime without the 11.1 interface D3D11CreateDevice rejects the whole
     // call with E_INVALIDARG, which would turn a usable 11.0 device into "no D3D11 here".
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
@@ -413,6 +608,205 @@ private:
       error = "a D3D11 device for the staging fallback could not be created";
       return false;
     }
+    return true;
+  }
+
+  bool createSharedImport(ID3D11Texture2D* texture, const backend::PixelFormat format,
+          const uint32_t width, const uint32_t height, backend::TextureHandle* out,
+          std::string& error) {
+    ComPtr<IDXGIResource1> resource;
+    HANDLE handle = nullptr;
+    if (FAILED(texture->QueryInterface(IID_PPV_ARGS(&resource))) || resource == nullptr ||
+        FAILED(resource->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &handle)) || handle == nullptr) {
+      error = "a P010 conversion texture could not be shared with the engine";
+      return false;
+    }
+    backend::NativeTextureDescriptor descriptor;
+    descriptor.kind = backend::NativeTextureKind::Direct3D11Texture;
+    descriptor.platformHandle = handle;
+    descriptor.width = width;
+    descriptor.height = height;
+    descriptor.format = format;
+    const backend::Result imported = mDevice->importNativeTexture(descriptor, out);
+    CloseHandle(handle);
+    if (!backend::isSuccess(imported) || !out->valid()) {
+      error = "a P010 conversion texture could not be imported into the engine";
+      return false;
+    }
+    return true;
+  }
+
+  bool ensureYuvGpuResources(const uint32_t width, const uint32_t height, std::string& error) {
+    if (!ensureD3D11Device(error)) return false;
+    if (mDevice == nullptr) {
+      error = "the P010 compute path has no engine device";
+      return false;
+    }
+    if (mYuvShader == nullptr) {
+      static constexpr char kShader[] = R"(
+Texture2D<float> Luma : register(t0);
+Texture2D<float2> Chroma : register(t1);
+RWTexture2D<float> OutLuma : register(u0);
+RWTexture2D<float2> OutChroma : register(u1);
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+  uint lumaWidth, lumaHeight;
+  Luma.GetDimensions(lumaWidth, lumaHeight);
+  if (id.x >= lumaWidth || id.y >= lumaHeight) return;
+  OutLuma[id.xy] = Luma.Load(int3(id.xy, 0));
+  if ((id.x & 1u) == 0u && (id.y & 1u) == 0u) {
+    OutChroma[id.xy / 2u] = Chroma.Load(int3(id.xy / 2u, 0));
+  }
+}
+)";
+      ComPtr<ID3DBlob> code;
+      ComPtr<ID3DBlob> diagnostics;
+      const HRESULT compiled = D3DCompile(kShader, sizeof(kShader) - 1, "p010-deinterleave", nullptr,
+          nullptr, "main", "cs_5_0", 0, 0, &code, &diagnostics);
+      if (FAILED(compiled) || code == nullptr) {
+        error = "the P010 deinterleave shader could not be compiled";
+        return false;
+      }
+      if (FAILED(mD3DDevice->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr,
+              &mYuvShader))) {
+        error = "the P010 deinterleave compute shader could not be created";
+        return false;
+      }
+    }
+    if (mYuvQuery == nullptr) {
+      D3D11_QUERY_DESC query{};
+      query.Query = D3D11_QUERY_EVENT;
+      if (FAILED(mD3DDevice->CreateQuery(&query, &mYuvQuery)) || mYuvQuery == nullptr) {
+        error = "the P010 compute completion query could not be created";
+        return false;
+      }
+    }
+    if (mYuvLumaTexture != nullptr && mYuvWidth == width && mYuvHeight == height) return true;
+
+    if (mYuvLuma.valid()) mDevice->destroyTexture(mYuvLuma);
+    if (mYuvChroma.valid()) mDevice->destroyTexture(mYuvChroma);
+    mYuvLuma = backend::TextureHandle::invalid();
+    mYuvChroma = backend::TextureHandle::invalid();
+    mYuvLumaTexture.Reset();
+    mYuvChromaTexture.Reset();
+    mYuvLumaUav.Reset();
+    mYuvChromaUav.Reset();
+    mSourceYView.Reset();
+    mSourceUVView.Reset();
+
+    D3D11_TEXTURE2D_DESC lumaDescription{};
+    lumaDescription.Width = width;
+    lumaDescription.Height = height;
+    lumaDescription.MipLevels = 1;
+    lumaDescription.ArraySize = 1;
+    lumaDescription.Format = DXGI_FORMAT_R16_UNORM;
+    lumaDescription.SampleDesc.Count = 1;
+    lumaDescription.Usage = D3D11_USAGE_DEFAULT;
+    lumaDescription.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
+    lumaDescription.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    if (FAILED(mD3DDevice->CreateTexture2D(&lumaDescription, nullptr, &mYuvLumaTexture)) ||
+        mYuvLumaTexture == nullptr) {
+      error = "the P010 luma conversion texture could not be created";
+      return false;
+    }
+    D3D11_UNORDERED_ACCESS_VIEW_DESC lumaUav{};
+    lumaUav.Format = DXGI_FORMAT_R16_UNORM;
+    lumaUav.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
+    if (FAILED(mD3DDevice->CreateUnorderedAccessView(mYuvLumaTexture.Get(), &lumaUav, &mYuvLumaUav))) {
+      error = "the P010 luma UAV could not be created";
+      return false;
+    }
+
+    D3D11_TEXTURE2D_DESC chromaDescription = lumaDescription;
+    chromaDescription.Width = (width + 1) / 2;
+    chromaDescription.Height = (height + 1) / 2;
+    chromaDescription.Format = DXGI_FORMAT_R16G16_UNORM;
+    if (FAILED(mD3DDevice->CreateTexture2D(&chromaDescription, nullptr, &mYuvChromaTexture)) ||
+        mYuvChromaTexture == nullptr) {
+      error = "the P010 chroma conversion texture could not be created";
+      return false;
+    }
+    D3D11_UNORDERED_ACCESS_VIEW_DESC chromaUav{};
+    chromaUav.Format = DXGI_FORMAT_R16G16_UNORM;
+    chromaUav.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
+    if (FAILED(mD3DDevice->CreateUnorderedAccessView(mYuvChromaTexture.Get(), &chromaUav, &mYuvChromaUav))) {
+      error = "the P010 chroma UAV could not be created";
+      return false;
+    }
+
+    if (!createSharedImport(mYuvLumaTexture.Get(), backend::PixelFormat::R16_UNORM, width, height, &mYuvLuma,
+            error) ||
+        !createSharedImport(mYuvChromaTexture.Get(), backend::PixelFormat::R16G16_UNORM, (width + 1) / 2,
+            (height + 1) / 2, &mYuvChroma, error)) {
+      return false;
+    }
+    mYuvWidth = width;
+    mYuvHeight = height;
+    return true;
+  }
+
+  bool runYuvCompute(const uint32_t width, const uint32_t height, std::string& error) {
+    if (!ensureYuvGpuResources(width, height, error)) return false;
+    if (mSourceYView == nullptr || mSourceUVView == nullptr) {
+      D3D11_SHADER_RESOURCE_VIEW_DESC lumaView{};
+      lumaView.Format = DXGI_FORMAT_R16_UNORM;
+      lumaView.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+      lumaView.Texture2D.MipLevels = 1;
+      if (FAILED(mD3DDevice->CreateShaderResourceView(mSource.Get(), &lumaView, &mSourceYView)) ||
+          mSourceYView == nullptr) {
+        error = "the P010 luma plane view could not be created";
+        return false;
+      }
+      D3D11_SHADER_RESOURCE_VIEW_DESC chromaView = lumaView;
+      chromaView.Format = DXGI_FORMAT_R16G16_UNORM;
+      if (FAILED(mD3DDevice->CreateShaderResourceView(mSource.Get(), &chromaView, &mSourceUVView)) ||
+          mSourceUVView == nullptr) {
+        error = "the P010 chroma plane view could not be created";
+        return false;
+      }
+    }
+
+    ComPtr<IDXGIKeyedMutex> sourceMutex;
+    const bool sourceShared = SUCCEEDED(mSource.As(&sourceMutex)) && sourceMutex != nullptr;
+    if (sourceShared && sourceMutex->AcquireSync(0, 1000) != S_OK) {
+      error = "the P010 source texture is still busy";
+      return false;
+    }
+    ComPtr<IDXGIKeyedMutex> lumaMutex;
+    ComPtr<IDXGIKeyedMutex> chromaMutex;
+    const bool lumaShared = SUCCEEDED(mYuvLumaTexture.As(&lumaMutex)) && lumaMutex != nullptr;
+    const bool chromaShared = SUCCEEDED(mYuvChromaTexture.As(&chromaMutex)) && chromaMutex != nullptr;
+    if (lumaShared && lumaMutex->AcquireSync(0, 1000) != S_OK) {
+      if (sourceShared) sourceMutex->ReleaseSync(0);
+      error = "the P010 luma conversion texture is still busy";
+      return false;
+    }
+    if (chromaShared && chromaMutex->AcquireSync(0, 1000) != S_OK) {
+      if (lumaShared) lumaMutex->ReleaseSync(0);
+      if (sourceShared) sourceMutex->ReleaseSync(0);
+      error = "the P010 chroma conversion texture is still busy";
+      return false;
+    }
+
+    ID3D11ShaderResourceView* views[] = { mSourceYView.Get(), mSourceUVView.Get() };
+    ID3D11UnorderedAccessView* uavs[] = { mYuvLumaUav.Get(), mYuvChromaUav.Get() };
+    mD3DContext->CSSetShader(mYuvShader.Get(), nullptr, 0);
+    mD3DContext->CSSetShaderResources(0, 2, views);
+    mD3DContext->CSSetUnorderedAccessViews(0, 2, uavs, nullptr);
+    mD3DContext->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+    ID3D11UnorderedAccessView* nullUavs[2] = { nullptr, nullptr };
+    mD3DContext->CSSetUnorderedAccessViews(0, 2, nullUavs, nullptr);
+    ID3D11ShaderResourceView* nullViews[2] = { nullptr, nullptr };
+    mD3DContext->CSSetShaderResources(0, 2, nullViews);
+    mD3DContext->End(mYuvQuery.Get());
+    mD3DContext->Flush();
+    while (mD3DContext->GetData(mYuvQuery.Get(), nullptr, 0, 0) == S_FALSE) {
+      std::this_thread::yield();
+    }
+    if (lumaShared) lumaMutex->ReleaseSync(0);
+    if (chromaShared) chromaMutex->ReleaseSync(0);
+    if (sourceShared) sourceMutex->ReleaseSync(0);
+
     return true;
   }
 
@@ -447,13 +841,34 @@ private:
   struct CachedImport {
     ComPtr<ID3D11Texture2D> source;
     backend::TextureHandle texture = backend::TextureHandle::invalid();
+    backend::YuvFormat yuvFormat = backend::YuvFormat::Undefined;
+    backend::TextureViewHandle view = backend::TextureViewHandle::invalid();
+    backend::TextureSamplerHandle sampler = backend::TextureSamplerHandle::invalid();
   };
 
   backend::TextureHandle mImported = backend::TextureHandle::invalid();
+  backend::YuvFormat mImportedYuvFormat = backend::YuvFormat::Undefined;
+  backend::TextureViewHandle mImportedView = backend::TextureViewHandle::invalid();
+  backend::TextureSamplerHandle mImportedSampler = backend::TextureSamplerHandle::invalid();
+  detail::FrameLease mConverted;
   backend::TextureHandle mFallback = backend::TextureHandle::invalid();
   uint32_t mFallbackWidth = 0;
   uint32_t mFallbackHeight = 0;
   EffectPixelFormat mFallbackFormat = EffectPixelFormat::RGBA8;
+  backend::TextureHandle mYuvLuma = backend::TextureHandle::invalid();
+  backend::TextureHandle mYuvChroma = backend::TextureHandle::invalid();
+  uint32_t mYuvWidth = 0;
+  uint32_t mYuvHeight = 0;
+  bool mLoggedYuvPath = false;
+  bool mLoggedDirectP010 = false;
+  ComPtr<ID3D11ComputeShader> mYuvShader;
+  ComPtr<ID3D11Query> mYuvQuery;
+  ComPtr<ID3D11Texture2D> mYuvLumaTexture;
+  ComPtr<ID3D11Texture2D> mYuvChromaTexture;
+  ComPtr<ID3D11UnorderedAccessView> mYuvLumaUav;
+  ComPtr<ID3D11UnorderedAccessView> mYuvChromaUav;
+  ComPtr<ID3D11ShaderResourceView> mSourceYView;
+  ComPtr<ID3D11ShaderResourceView> mSourceUVView;
   std::unordered_map<ID3D11Texture2D*, CachedImport> mImports;
   std::shared_ptr<void> mFrameLifetime;
   /** Producer tokens held until the submission that sampled their texture completes. */
@@ -488,7 +903,10 @@ std::shared_ptr<WindowsD3D11InputNode> WindowsD3D11InputNode::create(ID3D11Textu
                                                                      const EffectPixelFormat format,
                                                                      const uint32_t queueDepth) {
   if (texture == nullptr || width == 0 || height == 0) return nullptr;
-  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8) return nullptr;
+  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
+      format != EffectPixelFormat::YUV420) {
+    return nullptr;
+  }
   return std::shared_ptr<WindowsD3D11InputNode>(
           new WindowsD3D11InputNode(texture, width, height, format, queueDepth));
 }
@@ -496,7 +914,10 @@ std::shared_ptr<WindowsD3D11InputNode> WindowsD3D11InputNode::create(ID3D11Textu
 EffectResult WindowsD3D11InputNode::setTexture(ID3D11Texture2D* const texture, const uint32_t width,
                                                const uint32_t height, const EffectPixelFormat format) {
   if (texture == nullptr || width == 0 || height == 0) return EffectResult::InvalidArgument;
-  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8) return EffectResult::Unsupported;
+  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
+      format != EffectPixelFormat::YUV420) {
+    return EffectResult::Unsupported;
+  }
 
   const std::lock_guard<std::mutex> lock(mState->mutex);
   mState->queue.clear();
@@ -517,16 +938,28 @@ EffectResult WindowsD3D11InputNode::submit(const PixelBufferView& view) {
   if (view.waitToken != nullptr && !view.waitToken->wait(2000000000ull)) {
     return EffectResult::Busy;
   }
-  return submit(static_cast<ID3D11Texture2D*>(view.nativeHandle), view.width, view.height,
-    view.format, view.timestamp, view.lifetime);
+  return enqueue(static_cast<ID3D11Texture2D*>(view.nativeHandle), view.width, view.height, view.format,
+          view.timestamp, view.lifetime, view.p010, view.fullRange, view.bt2020, view.hdr,
+          view.hdrTransfer, view.hdrMaxContentLightLevel, view.hdrMaxFrameAverageLightLevel);
 }
 
 EffectResult WindowsD3D11InputNode::submit(ID3D11Texture2D* const texture, const uint32_t width,
                                            const uint32_t height, const EffectPixelFormat format,
                                            const RenderTime timestamp,
                                            std::shared_ptr<void> lifetime) {
+  return enqueue(texture, width, height, format, timestamp, std::move(lifetime), false, false, false, false,
+          EffectHdrTransfer::PQ, 0, 0);
+}
+
+EffectResult WindowsD3D11InputNode::enqueue(ID3D11Texture2D* const texture, const uint32_t width,
+        const uint32_t height, const EffectPixelFormat format, const RenderTime timestamp,
+        std::shared_ptr<void> lifetime, const bool p010, const bool fullRange, const bool bt2020,
+        const bool hdr, const EffectHdrTransfer hdrTransfer, const uint32_t maxCll, const uint32_t maxFall) {
   if (texture == nullptr || width == 0 || height == 0) return EffectResult::InvalidArgument;
-  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8) return EffectResult::Unsupported;
+  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
+      format != EffectPixelFormat::YUV420) {
+    return EffectResult::Unsupported;
+  }
 
   const std::lock_guard<std::mutex> lock(mState->mutex);
   if (mState->queue.size() >= mState->capacity) {
@@ -541,6 +974,13 @@ EffectResult WindowsD3D11InputNode::submit(ID3D11Texture2D* const texture, const
   queued.timestamp = timestamp;
   queued.version = ++mState->version;
   queued.lifetime = std::move(lifetime);
+  queued.p010 = p010;
+  queued.fullRange = fullRange;
+  queued.bt2020 = bt2020;
+  queued.hdr = hdr;
+  queued.hdrTransfer = hdrTransfer;
+  queued.maxCll = maxCll;
+  queued.maxFall = maxFall;
   // `produce` repeats the last produced frame when its queue is empty, which is most frames on a
   // continuous engine whose decoder runs slower than the display. It must not repeat a frame that is
   // only *queued*: the sink behind that frame is free to reuse its texture as soon as the frame is
@@ -555,6 +995,20 @@ void WindowsD3D11InputNode::setTimestamp(const RenderTime timestamp) {
   const std::lock_guard<std::mutex> lock(mState->mutex);
   mState->timestamp = timestamp;
   mState->hasTimestamp = timestamp.isValid();
+}
+
+void WindowsD3D11InputNode::setD3D11Device(ID3D11Device* const device, ID3D11DeviceContext* const context) {
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  mState->borrowedDevice = device;
+  mState->borrowedContext = context;
+}
+
+void WindowsD3D11InputNode::setHdrToneMap(const EffectToneMapMode mode, const float exposure,
+        const float paperWhiteNits) {
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  mState->toneMapMode = mode;
+  mState->exposure = exposure;
+  mState->paperWhiteNits = paperWhiteNits;
 }
 
 bool WindowsD3D11InputNode::hasFrame() const noexcept { return true; }

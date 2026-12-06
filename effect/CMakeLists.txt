@@ -167,7 +167,7 @@ if (WIN32 AND NOT ANDROID)
       PUBLIC $<INSTALL_INTERFACE:include>
       PRIVATE ${PRIVATE_HDR_DIR} ${SRC_DIR} ${SRC_DIR}/effect
   )
-  target_link_libraries(effect_win PUBLIC ${TARGET} user32 gdi32 d3d11 dxgi PRIVATE minilog)
+  target_link_libraries(effect_win PUBLIC ${TARGET} user32 gdi32 d3d11 dxgi d3dcompiler PRIVATE minilog)
   set_target_properties(effect_win PROPERTIES FOLDER Libs)
 endif ()
 

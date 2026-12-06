@@ -1954,7 +1954,12 @@ Result VulkanDevice::createExternalImage(const NativeTextureDescriptor& descript
     return Result::Unsupported;
   }
 
-  const VkFormat format = toVkFormat(descriptor.format);
+  const bool yuv = descriptor.yuvFormat != YuvFormat::Undefined;
+  if (yuv && descriptor.writeback) {
+    emitMessage(MessageSeverity::Verbose, "a bi-planar imported image is sampled, not written back");
+    return Result::Unsupported;
+  }
+  const VkFormat format = yuv ? toVkFormat(descriptor.yuvFormat) : toVkFormat(descriptor.format);
   if (format == VK_FORMAT_UNDEFINED) {
     emitMessage(MessageSeverity::Error, "an imported texture needs a format the backend can name");
     return Result::Unsupported;
@@ -1963,6 +1968,9 @@ Result VulkanDevice::createExternalImage(const NativeTextureDescriptor& descript
   constexpr VkExternalMemoryHandleTypeFlagBits handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
   const VkImageUsageFlags importUsage =
     kImportedImageUsage | (descriptor.writeback ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0);
+  // Plane views of a multi-planar image name the plane's own compatible format, and Vulkan only allows
+  // that when the image was created mutable. A colour import does not need it, so it stays off.
+  const VkImageCreateFlags importFlags = yuv ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT : 0;
 
   // ## 1. Ask the driver whether this format can be imported at all
   //
@@ -1980,6 +1988,7 @@ Result VulkanDevice::createExternalImage(const NativeTextureDescriptor& descript
   formatInfo.type = VK_IMAGE_TYPE_2D;
   formatInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
   formatInfo.usage = importUsage;
+  formatInfo.flags = importFlags;
 
   VkExternalImageFormatProperties externalProperties{};
   externalProperties.sType = VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES;
@@ -2006,9 +2015,24 @@ Result VulkanDevice::createExternalImage(const NativeTextureDescriptor& descript
   externalImage.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
   externalImage.handleTypes = handleType;
 
+  // A mutable multi-planar image names the compatible formats its plane views will use. Vulkan does
+  // not require the list for a plane view, but NVIDIA's driver refuses to sample a plane whose format
+  // was not declared this way and returns zeros for it.
+  VkFormat planeFormats[2] = {};
+  VkImageFormatListCreateInfo formatList{};
+  if (yuv) {
+    planeFormats[0] = planeVkFormat(format, 0);
+    planeFormats[1] = planeVkFormat(format, 1);
+    formatList.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO;
+    formatList.viewFormatCount = 2;
+    formatList.pViewFormats = planeFormats;
+    externalImage.pNext = &formatList;
+  }
+
   VkImageCreateInfo imageInfo{};
   imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
   imageInfo.pNext = &externalImage;
+  imageInfo.flags = importFlags;
   imageInfo.imageType = VK_IMAGE_TYPE_2D;
   imageInfo.format = format;
   imageInfo.extent = { descriptor.width, descriptor.height, 1 };
@@ -2023,8 +2047,9 @@ Result VulkanDevice::createExternalImage(const NativeTextureDescriptor& descript
   imageInfo.initialLayout = descriptor.writeback ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED;
 
   VulkanTexture texture;
-  texture.format = descriptor.format;
+  texture.format = yuv ? PixelFormat::Undefined : descriptor.format;
   texture.vkFormat = format;
+  texture.yuvFormat = descriptor.yuvFormat;
   texture.type = TextureType::Texture2D;
   texture.extent = { descriptor.width, descriptor.height, 1 };
   texture.usage = static_cast<TextureUsages>(TextureUsage::Sampled | TextureUsage::External);
@@ -2120,50 +2145,56 @@ Result VulkanDevice::completeImportedImage(VulkanTexture* texture,
   if (texture == nullptr || texture->image == VK_NULL_HANDLE) return Result::InvalidArgument;
 
   // ## The view every consumer samples
-  VkImageViewCreateInfo viewInfo{};
-  viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-  viewInfo.image = texture->image;
-  viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-  viewInfo.format = ycbcrDescription.has_value() ? VK_FORMAT_UNDEFINED : texture->vkFormat;
-  viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-  // An image with an external format has no VkFormat: the conversion is what turns its samples into RGB, and
-  // the view has to name it or the image cannot be read at all. The external format is repeated on the view
-  // too: a conformant driver does not need it there, and at least one (the Maleoon 910) samples the raw
-  // planes unless it is present.
+  //
+  // A bi-planar import deliberately has no default view: its image has no colour format to sample, and
+  // its consumers create one view per plane with the plane's compatible format. A colour import gets the
+  // single view every other resource expects.
+  if (texture->yuvFormat == YuvFormat::Undefined) {
+    VkImageViewCreateInfo viewInfo{};
+    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    viewInfo.image = texture->image;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = ycbcrDescription.has_value() ? VK_FORMAT_UNDEFINED : texture->vkFormat;
+    viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    // An image with an external format has no VkFormat: the conversion is what turns its samples into RGB, and
+    // the view has to name it or the image cannot be read at all. The external format is repeated on the view
+    // too: a conformant driver does not need it there, and at least one (the Maleoon 910) samples the raw
+    // planes unless it is present.
 #if defined(__ANDROID__)
-  VkExternalFormatANDROID viewExternalFormat{};
-  viewExternalFormat.sType = VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID;
+    VkExternalFormatANDROID viewExternalFormat{};
+    viewExternalFormat.sType = VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID;
 #endif
-  VkSamplerYcbcrConversionInfo ycbcr{};
-  if (ycbcrDescription.has_value()) {
-    const VkSamplerYcbcrConversion conversion = ycbcrConversionFor(*ycbcrDescription);
-    if (conversion == VK_NULL_HANDLE) {
-      mApi->vkDestroyImage(mDevice, texture->image, nullptr);
-      texture->image = VK_NULL_HANDLE;
+    VkSamplerYcbcrConversionInfo ycbcr{};
+    if (ycbcrDescription.has_value()) {
+      const VkSamplerYcbcrConversion conversion = ycbcrConversionFor(*ycbcrDescription);
+      if (conversion == VK_NULL_HANDLE) {
+        mApi->vkDestroyImage(mDevice, texture->image, nullptr);
+        texture->image = VK_NULL_HANDLE;
+        mApi->vkFreeMemory(mDevice, texture->importedMemory, nullptr);
+        texture->importedMemory = VK_NULL_HANDLE;
+        return Result::Unsupported;
+      }
+      ycbcr.sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO;
+      ycbcr.conversion = conversion;
+#if defined(__ANDROID__)
+      if (ycbcrDescription->externalFormat != 0) {
+        viewExternalFormat.externalFormat = ycbcrDescription->externalFormat;
+        viewExternalFormat.pNext = &ycbcr;
+        viewInfo.pNext = &viewExternalFormat;
+      } else
+#endif
+      {
+        viewInfo.pNext = &ycbcr;
+      }
+    }
+    if (const VkResult created = mApi->vkCreateImageView(mDevice, &viewInfo, nullptr, &texture->view);
+            created != VK_SUCCESS) {
       mApi->vkFreeMemory(mDevice, texture->importedMemory, nullptr);
       texture->importedMemory = VK_NULL_HANDLE;
-      return Result::Unsupported;
+      mApi->vkDestroyImage(mDevice, texture->image, nullptr);
+      texture->image = VK_NULL_HANDLE;
+      return toResult(created);
     }
-    ycbcr.sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO;
-    ycbcr.conversion = conversion;
-#if defined(__ANDROID__)
-    if (ycbcrDescription->externalFormat != 0) {
-      viewExternalFormat.externalFormat = ycbcrDescription->externalFormat;
-      viewExternalFormat.pNext = &ycbcr;
-      viewInfo.pNext = &viewExternalFormat;
-    } else
-#endif
-    {
-      viewInfo.pNext = &ycbcr;
-    }
-  }
-  if (const VkResult created = mApi->vkCreateImageView(mDevice, &viewInfo, nullptr, &texture->view);
-          created != VK_SUCCESS) {
-    mApi->vkFreeMemory(mDevice, texture->importedMemory, nullptr);
-    texture->importedMemory = VK_NULL_HANDLE;
-    mApi->vkDestroyImage(mDevice, texture->image, nullptr);
-    texture->image = VK_NULL_HANDLE;
-    return toResult(created);
   }
 
   // ## Claim the layout the rest of the backend assumes
@@ -2191,8 +2222,10 @@ Result VulkanDevice::completeImportedImage(VulkanTexture* texture,
   });
 
   if (!isSuccess(transitioned)) {
-    mApi->vkDestroyImageView(mDevice, texture->view, nullptr);
-    texture->view = VK_NULL_HANDLE;
+    if (texture->view != VK_NULL_HANDLE) {
+      mApi->vkDestroyImageView(mDevice, texture->view, nullptr);
+      texture->view = VK_NULL_HANDLE;
+    }
     mApi->vkFreeMemory(mDevice, texture->importedMemory, nullptr);
     texture->importedMemory = VK_NULL_HANDLE;
     mApi->vkDestroyImage(mDevice, texture->image, nullptr);
@@ -2524,19 +2557,57 @@ Result VulkanDevice::createTextureView(const TextureViewDescriptor& descriptor, 
     return Result::InvalidHandle;
   }
 
+  const bool planeView = descriptor.plane.has_value();
+  if (planeView) {
+    if (texture->yuvFormat == YuvFormat::Undefined) {
+      emitMessage(MessageSeverity::Error, "a plane view was requested for a texture that is not multi-planar");
+      return Result::Unsupported;
+    }
+    if (*descriptor.plane > 1) {
+      emitMessage(MessageSeverity::Error, "a two-plane image only has planes 0 and 1");
+      return Result::InvalidArgument;
+    }
+    if (descriptor.format != PixelFormat::Undefined) {
+      emitMessage(MessageSeverity::Error, "a plane view names its compatible format; do not set one");
+      return Result::InvalidArgument;
+    }
+  }
+
   VulkanTextureView view;
   view.texture = descriptor.texture;
   view.image = texture->image;
   view.viewType = toVkImageViewType(descriptor.dimension);
   view.format = descriptor.format != PixelFormat::Undefined ? descriptor.format : texture->format;
   view.vkFormat = descriptor.format != PixelFormat::Undefined ? toVkFormat(descriptor.format) : texture->vkFormat;
-  // An image with an external (YUV) format has no VkFormat at all: its view is created with
-  // VK_FORMAT_UNDEFINED plus the conversion, so the check only applies to colour images.
-  if (view.vkFormat == VK_FORMAT_UNDEFINED && !descriptor.ycbcr.has_value()) {
-    emitMessage(MessageSeverity::Error, "a texture view would be created with an undefined format");
+  if (planeView) {
+    view.format = PixelFormat::Undefined;
+    view.vkFormat = planeVkFormat(texture->vkFormat, *descriptor.plane);
+    view.aspect = *descriptor.plane == 0 ? VK_IMAGE_ASPECT_PLANE_0_BIT : VK_IMAGE_ASPECT_PLANE_1_BIT;
+  } else {
+    // An image with an external (YUV) format has no VkFormat at all: its view is created with
+    // VK_FORMAT_UNDEFINED plus the conversion, so the check only applies to colour images.
+    if (view.vkFormat == VK_FORMAT_UNDEFINED && !descriptor.ycbcr.has_value()) {
+      emitMessage(MessageSeverity::Error, "a texture view would be created with an undefined format");
+      return Result::Unsupported;
+    }
+    view.aspect = aspectFor(view.format);
+  }
+  if (planeView && view.vkFormat == VK_FORMAT_UNDEFINED) {
+    emitMessage(MessageSeverity::Error, "a plane view has no compatible Vulkan format");
     return Result::Unsupported;
   }
-  view.aspect = aspectFor(view.format);
+  // A sampler-conversion view of a multi-planar image names the image's own multi-planar format, and
+  // the conversion (not the view) turns the sampled planes into RGB. This is the path a D3D11 P010
+  // import uses when its plane views are not usable.
+  if (!planeView && descriptor.ycbcr.has_value() && descriptor.ycbcr->yuvFormat != YuvFormat::Undefined) {
+    view.format = PixelFormat::Undefined;
+    view.vkFormat = toVkFormat(descriptor.ycbcr->yuvFormat);
+    view.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+    if (view.vkFormat == VK_FORMAT_UNDEFINED) {
+      emitMessage(MessageSeverity::Error, "a YUV conversion view has no Vulkan format");
+      return Result::Unsupported;
+    }
+  }
   view.baseMipLevel = descriptor.range.baseMipLevel;
   view.mipLevelCount = descriptor.range.mipLevelCount != 0 ? descriptor.range.mipLevelCount
                                                            : texture->mipLevels - descriptor.range.baseMipLevel;
@@ -2544,8 +2615,12 @@ Result VulkanDevice::createTextureView(const TextureViewDescriptor& descriptor, 
   view.arrayLayerCount = descriptor.range.arrayLayerCount != 0
                            ? descriptor.range.arrayLayerCount
                            : texture->arrayLayers - descriptor.range.baseArrayLayer;
-  view.extent = { std::max(texture->extent.width >> view.baseMipLevel, 1u),
-    std::max(texture->extent.height >> view.baseMipLevel, 1u) };
+  // Plane 1 of a 4:2:0 image is half the size in both dimensions; the view's extent is what validation
+  // and `TextureViewHandle` consumers use to reason about the sampled image, so it must name the plane's
+  // own size rather than the luma plane's.
+  const uint32_t planeShift = planeView && *descriptor.plane == 1 ? 1u : 0u;
+  view.extent = { std::max(texture->extent.width >> (view.baseMipLevel + planeShift), 1u),
+    std::max(texture->extent.height >> (view.baseMipLevel + planeShift), 1u) };
   if (descriptor.label != nullptr) view.label = descriptor.label;
 
   // A cube view needs a multiple of six layers; a 2D view of a layered texture is legal and is how a
@@ -2600,24 +2675,31 @@ VkSamplerYcbcrConversion VulkanDevice::ycbcrConversionFor(const YcbcrConversionD
 
   VkSamplerYcbcrConversionCreateInfo info{};
   info.sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO;
+  if (descriptor.yuvFormat != YuvFormat::Undefined) {
+    // A real multi-planar format: the driver maps the imported image's planes and this conversion turns
+    // their Y/Cb/Cr samples into RGB. This is the D3D11 P010/NV12 path.
+    info.format = toVkFormat(descriptor.yuvFormat);
+    if (info.format == VK_FORMAT_UNDEFINED) {
+      emitMessage(MessageSeverity::Verbose, "a YUV conversion was given an unknown multi-planar format");
+      return VK_NULL_HANDLE;
+    }
+  } else {
 #if defined(__ANDROID__)
-  // The only YUV images this backend imports are Android hardware buffers, whose format the driver names
-  // with an opaque external format rather than a VkFormat.
-  VkExternalFormatANDROID externalFormat{};
-  externalFormat.sType = VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID;
-  externalFormat.externalFormat = descriptor.externalFormat;
-  if (descriptor.externalFormat != 0) {
-    info.pNext = &externalFormat;
-    info.format = VK_FORMAT_UNDEFINED;
-  }
+    // An Android hardware buffer's format is opaque; the driver names it with an external format rather
+    // than a VkFormat.
+    VkExternalFormatANDROID externalFormat{};
+    externalFormat.sType = VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID;
+    externalFormat.externalFormat = descriptor.externalFormat;
+    if (descriptor.externalFormat != 0) {
+      info.pNext = &externalFormat;
+      info.format = VK_FORMAT_UNDEFINED;
+    }
 #endif
-  if (descriptor.externalFormat == 0) {
-    // A conversion over a real pixel format would mean a planar image (a two-plane format, sampled through
-    // two planes); this backend does not create those, so there is nothing to convert and the caller's
-    // request is answered with "no" rather than with a conversion that reads the wrong channels.
-    emitMessage(MessageSeverity::Verbose,
-            "a YUV conversion is only implemented for an image with an external format");
-    return VK_NULL_HANDLE;
+    if (descriptor.externalFormat == 0) {
+      emitMessage(MessageSeverity::Verbose,
+              "a YUV conversion needs either a multi-planar format or an external format");
+      return VK_NULL_HANDLE;
+    }
   }
   info.ycbcrModel = toVkYcbcrModel(descriptor.model);
   info.ycbcrRange = toVkYcbcrRange(descriptor.range);

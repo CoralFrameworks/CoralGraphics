@@ -906,6 +906,23 @@ public:
                               EffectHdrTransfer hdrTransfer, uint32_t maxCll, uint32_t maxFall,
                               FrameLease& out, std::string& error);
 
+  /**
+   * The same conversion, with the platform's plane views and the full tone-mapping contract.
+   *
+   * A Vulkan import of a bi-planar D3D11 texture has no default view: the caller creates one view per
+   * plane and passes them here. When either view is invalid the function falls back to the texture's own
+   * view, which is the Metal IOSurface pair's shape. `targetFormat` selects RGBA8 (the SDR output) or
+   * RGBA16F (linear HDR for a later pass), and `toneMapMode`/`exposure`/`paperWhiteNits` select how the
+   * decoded HLG/PQ light is displayed.
+   */
+  bool convertYuvNv12Textures(backend::CommandBuffer* commands, backend::TextureHandle y,
+                              backend::TextureHandle uv, backend::TextureViewHandle yView,
+                              backend::TextureViewHandle uvView, uint32_t width, uint32_t height, bool bt709,
+                              bool fullRange, bool p010, bool hdr, EffectHdrTransfer hdrTransfer,
+                              EffectPixelFormat targetFormat, EffectToneMapMode toneMapMode, float exposure,
+                              float paperWhiteNits, uint32_t maxCll, uint32_t maxFall, FrameLease& out,
+                              std::string& error);
+
   bool convertYuv420(backend::CommandBuffer* commands, uint32_t width, uint32_t height, const uint8_t* y,
           uint32_t yRowBytes, const uint8_t* u, uint32_t uRowBytes, const uint8_t* v, uint32_t vRowBytes,
           bool bt709, bool fullRange, bool p010, bool hdr, EffectHdrTransfer hdrTransfer,
@@ -918,7 +935,24 @@ public:
           EffectHdrTransfer hdrTransfer, EffectPixelFormat targetFormat, EffectToneMapMode toneMapMode,
           float exposure, float paperWhiteNits, float hdr10PlusTargetedNits,
           float hdr10PlusAverageMaxRgb, float hdr10PlusFractionBrightPixels, float hdrMaxCll,
-          float hdrMaxFall, FrameLease& out, std::string& error);
+          float hdrMaxFall, FrameLease& out, std::string& error,
+          backend::TextureHandle importedTexture = backend::TextureHandle::invalid(),
+          backend::TextureViewHandle importedView = backend::TextureViewHandle::invalid(),
+          backend::TextureSamplerHandle importedSampler = backend::TextureSamplerHandle::invalid());
+
+  /**
+   * Converts an already imported multi-planar YUV texture (NV12/P010) to SDR RGBA8 or linear RGBA16F.
+   *
+   * The texture, its YCbCr-conversion view and its sampler belong to the caller and are not destroyed
+   * here. This is what the Windows D3D11 input uses: a P010 surface is imported as a multi-planar
+   * VkImage, a conversion view/sampler is created once, and every frame goes through this call.
+   */
+  bool convertYuvMultiPlanarTexture(backend::CommandBuffer* commands, backend::TextureHandle texture,
+          backend::TextureViewHandle view, backend::TextureSamplerHandle sampler, uint32_t width,
+          uint32_t height, bool bt2020, bool fullRange, bool p010, bool hdr,
+          EffectHdrTransfer hdrTransfer, EffectPixelFormat targetFormat, EffectToneMapMode toneMapMode,
+          float exposure, float paperWhiteNits, uint32_t maxCll, uint32_t maxFall, FrameLease& out,
+          std::string& error);
 
   /** @return the cached full-screen scale/copy program used by per-output GPU subchains. */
   [[nodiscard]] RenderProgram* outputScaleProgram(EffectRotation rotation, bool mirrorHorizontal,
@@ -1029,6 +1063,10 @@ private:
   bool mNv12P010 = false;
   bool mNv12Hdr = false;
   EffectHdrTransfer mNv12HdrTransfer = EffectHdrTransfer::PQ;
+  EffectPixelFormat mNv12Target = EffectPixelFormat::RGBA8;
+  EffectToneMapMode mNv12ToneMap = EffectToneMapMode::Reinhard;
+  float mNv12Exposure = 1.0f;
+  float mNv12PaperWhite = 100.0f;
   uint32_t mNv12MaxCll = 0;
   uint32_t mNv12MaxFall = 0;
   bool mYuvBt709 = false;

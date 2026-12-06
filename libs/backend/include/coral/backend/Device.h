@@ -1124,6 +1124,19 @@ class Device {
   }
 
   /**
+   * @return true when `importNativeTexture` can import @p kind as the bi-planar @p format.
+   *
+   * This is the capability behind the video-frame path: a D3D11 P010 texture is one resource holding
+   * a luma plane and a chroma plane, so a device that can import RGBA textures may still be unable to
+   * create a multi-planar image over that handle. The default is `false`; a caller that gets `false`
+   * must fall back to a plane upload or a platform converter rather than assume the import will work.
+   */
+  [[nodiscard]] virtual bool supportsNativeYuvTextureImport([[maybe_unused]] NativeTextureKind kind,
+          [[maybe_unused]] YuvFormat format) const {
+    return false;
+  }
+
+  /**
    * @return true when `importNativeYuvTexture` can read an Android YUV `AHardwareBuffer` on this device.
    *
    * This is deliberately separate from `supportsNativeTextureImport(AndroidHardwareBuffer)`: the colour

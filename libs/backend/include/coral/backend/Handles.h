@@ -252,6 +252,18 @@ struct NativeTextureDescriptor {
   uint32_t height = 0;
   PixelFormat format = PixelFormat::Undefined;
 
+  /**
+   * Set when the platform image is a bi-planar YUV surface; `format` is then ignored.
+   *
+   * The import creates one multi-planar image and returns a texture whose two planes are read through
+   * `TextureViewDescriptor::plane` views. A Vulkan backend maps `Nv12` to
+   * `VK_FORMAT_G8_B8R8_2PLANE_420_UNORM` and `P010` to
+   * `VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16`; the plane views carry the compatible
+   * `R8`/`R8G8` or `R10X6`/`R10X6G10X6` formats. A backend that cannot import multi-planar images
+   * refuses the descriptor with `Result::Unsupported`.
+   */
+  YuvFormat yuvFormat = YuvFormat::Undefined;
+
   /** Which platform object the descriptor names; `OpenGlTexture` keeps the historical meaning. */
   NativeTextureKind kind = NativeTextureKind::OpenGlTexture;
   /** The platform object itself, or null when `glTexture` carries it (the OpenGL kind). */

@@ -409,6 +409,16 @@ struct TextureViewDescriptor {
   const char* label = nullptr;
 
   /**
+   * The plane of a multi-planar image this view names: 0 is luma, 1 is chroma.
+   *
+   * Unset for an ordinary colour texture. Set for a texture imported with
+   * `NativeTextureDescriptor::yuvFormat`; the backend derives the plane's compatible format (R8/R8G8
+   * for NV12, R10X6/R10X6G10X6 for P010), so @p format must stay `Undefined`. Vulkan creates the view
+   * with `VK_IMAGE_ASPECT_PLANE_n_BIT`; a backend with no multi-planar import refuses it.
+   */
+  std::optional<uint32_t> plane;
+
+  /**
    * Set when @p texture was imported with an external (YUV) format: a view of such an image cannot be
    * created without the conversion, so a backend that supports them requires it here.
    */

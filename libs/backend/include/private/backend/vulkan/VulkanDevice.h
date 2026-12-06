@@ -94,6 +94,14 @@ struct VulkanTexture {
 
   PixelFormat format = PixelFormat::Undefined;
   VkFormat vkFormat = VK_FORMAT_UNDEFINED;
+  /**
+   * Set for an imported bi-planar image: its `view` is then null and consumers create plane views.
+   *
+   * `vkFormat` is the multi-planar format, not a colour format; `format` stays `Undefined` because the
+   * image has no single pixel format. `VulkanDevice::createTextureView` derives each plane's compatible
+   * format from `vkFormat` and the requested plane.
+   */
+  YuvFormat yuvFormat = YuvFormat::Undefined;
   TextureType type = TextureType::Texture2D;
   Extent3D extent{};
   uint32_t mipLevels = 1;
@@ -508,6 +516,7 @@ class VulkanDevice final : public Device {
   [[nodiscard]] NativeTexture getNativeTexture(TextureHandle texture) const override;
   [[nodiscard]] NativeBuffer getNativeBuffer(BufferHandle buffer) const override;
   [[nodiscard]] Result importNativeTexture(const NativeTextureDescriptor& descriptor, TextureHandle* outTexture) override;
+  [[nodiscard]] bool supportsNativeYuvTextureImport(NativeTextureKind kind, YuvFormat format) const override;
   [[nodiscard]] Result importNativeYuvTexture(const NativeTextureDescriptor& descriptor, TextureHandle* outTexture,
           YcbcrConversionDescriptor* outConversion) override;
   [[nodiscard]] bool supportsNativeTextureImport(NativeTextureKind kind) const override;

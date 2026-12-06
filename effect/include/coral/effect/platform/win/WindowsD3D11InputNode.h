@@ -23,7 +23,9 @@
 #include <cstdint>
 #include <memory>
 
-// The COM type is only named through a pointer, so the public header does not pull in <d3d11.h>.
+// The COM types are only named through pointers, so the public header does not pull in <d3d11.h>.
+struct ID3D11Device;
+struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 
 namespace coral {
@@ -37,6 +39,11 @@ namespace coral {
  * `D3D11_RESOURCE_MISC_SHARED` texture is also accepted, but only through the staging fallback because
  * Vulkan cannot import a legacy handle.
  *
+ * A bi-planar P010/NV12 surface takes a third path: a D3D11 compute pass reads its R16/R16G16 plane
+ * views and writes two shared R16/R16G16 textures, which Vulkan imports as ordinary two-plane inputs.
+ * That keeps the pixels on the GPU; the D3D11 plane view of a P010 surface is readable even where the
+ * Vulkan multi-planar import's chroma plane is not.
+ *
  * ## Synchronisation
  *
  * The node does not own the producer's device and cannot know when a new frame is complete. The caller
@@ -48,7 +55,9 @@ class WindowsD3D11InputNode final : public EffectInputNode {
 public:
   /**
    * @param texture a shared D3D11 texture; the node takes its own reference.
-   * @param format  the texture's colour format: RGBA8 (DXGI R8G8B8A8) or BGRA8.
+   * @param format  the texture's colour layout: RGBA8 (DXGI R8G8B8A8), BGRA8, or YUV420 for a bi-planar
+   *                NV12/P010 decoder surface. The bi-planar layout is confirmed from the texture's own
+   *                DXGI format, which is what tells P010 from NV12.
    */
   static std::shared_ptr<WindowsD3D11InputNode> create(ID3D11Texture2D* texture, uint32_t width, uint32_t height,
                                                        EffectPixelFormat format = EffectPixelFormat::RGBA8,
@@ -61,6 +70,16 @@ public:
                           EffectPixelFormat format = EffectPixelFormat::RGBA8);
 
   /**
+   * Borrows the producer's D3D11 device and immediate context.
+   *
+   * <p>A decoder's output texture is usually not shareable, so the node cannot open it by handle. When
+   * the host supplies the same device the decoder writes on, the bi-planar P010/NV12 path reads that
+   * texture directly and only the compute pass's R16/R16G16 outputs are shared with the engine. The
+   * host keeps both objects alive; the node only holds references.
+   */
+  void setD3D11Device(ID3D11Device* device, ID3D11DeviceContext* context);
+
+  /**
    * Publishes a decoded frame: its texture and source PTS as one atomic update.
    *
    * This is the preferred producer entry point when frames carry timestamps. `setTexture` + `setTimestamp`
@@ -69,7 +88,13 @@ public:
   EffectResult submit(ID3D11Texture2D* texture, uint32_t width, uint32_t height, EffectPixelFormat format,
                       RenderTime timestamp, std::shared_ptr<void> lifetime = nullptr);
 
-  /** The unified effect input entry point for a D3D11 texture view. */
+  /**
+   * The unified effect input entry point for a D3D11 texture view.
+   *
+   * A `YUV420` view is the HDR path: its `p010`, `bt2020`, `hdr`, `hdrTransfer` and HDR10 metadata fields
+   * drive the import and tone mapping, and the graph receives the converted SDR RGBA8 frame. The
+   * non-YUV overloads keep the historical RGBA/BGRA behaviour.
+   */
   EffectResult submit(const PixelBufferView& view) override;
 
   /**
@@ -80,6 +105,16 @@ public:
    */
   void setTimestamp(RenderTime timestamp);
 
+  /**
+   * Configures the HDR tone mapping a bi-planar P010/NV12 frame goes through.
+   *
+   * The transfer function, BT.2020 flag and HDR10 metadata are per-frame properties and come from
+   * `submit(const PixelBufferView&)`; these are the presentation choices a caller makes once. The
+   * conversion produces SDR RGBA8, so `paperWhiteNits` is the diffuse-white level the tone curve maps into
+   * that range. It has no effect on an SDR frame.
+   */
+  void setHdrToneMap(EffectToneMapMode mode, float exposure, float paperWhiteNits);
+
   bool hasFrame() const noexcept override;
   bool repeatLastFrame() const noexcept override;
   void setRepeatLastFrame(bool repeat) override;
@@ -87,7 +122,13 @@ public:
   [[nodiscard]] uint32_t width() const noexcept;
   [[nodiscard]] uint32_t height() const noexcept;
 
-  /** Whether the last produced frame was imported into Vulkan instead of copied through staging. */
+  /**
+   * Whether the last produced frame stayed in GPU memory.
+   *
+   * True for a directly imported RGBA/NV12 texture and for a P010 surface deinterleaved by the D3D11
+   * compute pass into two Vulkan-imported R16/R16G16 textures. False only when the RGBA staging upload
+   * fallback was used.
+   */
   [[nodiscard]] bool isZeroCopy() const noexcept;
 
   /** Implementation detail; opaque to a client. */
@@ -96,6 +137,10 @@ public:
 private:
   WindowsD3D11InputNode(ID3D11Texture2D* texture, uint32_t width, uint32_t height, EffectPixelFormat format,
                         uint32_t queueDepth);
+
+  EffectResult enqueue(ID3D11Texture2D* texture, uint32_t width, uint32_t height, EffectPixelFormat format,
+                       RenderTime timestamp, std::shared_ptr<void> lifetime, bool p010, bool fullRange,
+                       bool bt2020, bool hdr, EffectHdrTransfer hdrTransfer, uint32_t maxCll, uint32_t maxFall);
 
   std::shared_ptr<State> mState;
 };

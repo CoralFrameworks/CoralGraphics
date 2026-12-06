@@ -167,6 +167,33 @@ VkFormat toVkFormat(const PixelFormat format) noexcept {
   return VK_FORMAT_UNDEFINED;
 }
 
+VkFormat toVkFormat(const YuvFormat format) noexcept {
+  switch (format) {
+    case YuvFormat::Undefined:
+      return VK_FORMAT_UNDEFINED;
+    case YuvFormat::Nv12:
+      return VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
+    case YuvFormat::P010:
+      return VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16;
+  }
+  return VK_FORMAT_UNDEFINED;
+}
+
+VkFormat planeVkFormat(const VkFormat format, const uint32_t plane) noexcept {
+  if (plane > 1) return VK_FORMAT_UNDEFINED;
+  if (format == VK_FORMAT_G8_B8R8_2PLANE_420_UNORM) {
+    return plane == 0 ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8_UNORM;
+  }
+  if (format == VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16) {
+    // P010's memory is a 16-bit word with the ten significant bits in the top ten. R16_UNORM reads the
+    // whole word -- the shader's `* 1023` scaling turns it back into the ten-bit code -- and is the
+    // mapping the FFmpeg Vulkan hwcontext uses. It is also the one NVIDIA samples correctly for a plane
+    // of an imported D3D11 P010 image; its R10X6 views come back as zero on the same driver.
+    return plane == 0 ? VK_FORMAT_R16_UNORM : VK_FORMAT_R16G16_UNORM;
+  }
+  return VK_FORMAT_UNDEFINED;
+}
+
 bool isDepthFormat(const PixelFormat format) noexcept { return getPixelFormatInfo(format).depth; }
 
 bool isStencilFormat(const PixelFormat format) noexcept { return getPixelFormatInfo(format).stencil; }

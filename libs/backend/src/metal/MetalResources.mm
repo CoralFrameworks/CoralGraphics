@@ -237,6 +237,10 @@ Result MetalDevice::createTextureView(const TextureViewDescriptor& descriptor, T
   if (outView == nullptr) return Result::InvalidArgument;
   *outView = TextureViewHandle::invalid();
 
+  // Multi-planar plane views are the Vulkan/D3D11 import's contract; an IOSurface import names its
+  // plane at import time instead, so a plane view on this backend has no definition.
+  if (descriptor.plane.has_value()) return Result::Unsupported;
+
   const MetalTexture* base = mTextures.get(descriptor.texture);
   if (base == nullptr || base->texture == nil) return Result::InvalidHandle;
 
