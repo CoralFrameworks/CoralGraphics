@@ -377,6 +377,9 @@ class WindowSurface final {
     [[nodiscard]] bool valid() const noexcept { return image.isValid() && width > 0.0f && height > 0.0f; }
   };
 
+  /** Sets the HDR10 static metadata advertised to the compositor. */
+  void setHdrStaticMetadata(uint16_t maxContentLightLevel, uint16_t maxFrameAverageLightLevel);
+
   /** Sets (or replaces) the HDR background used by the next present. */
   void setHdrBackground(HdrBackground background);
   void clearHdrBackground();

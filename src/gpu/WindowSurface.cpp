@@ -131,6 +131,8 @@ struct WindowSurface::Impl {
   bool pqOutput = false;
   /** Optional HDR image composited behind the sRGB UI canvas before presentation. */
   std::optional<HdrBackground> hdrBackground;
+  uint16_t maxContentLightLevel = 0;
+  uint16_t maxFrameAverageLightLevel = 0;
   /** What the caller asked the swapchain for; the granted value is `colorSpace`. */
   backend::SwapchainColorSpace requestedColorSpace = backend::SwapchainColorSpace::Srgb;
   /** The colour space the swapchain actually granted. */
@@ -418,8 +420,8 @@ bool WindowSurface::initialize(backend::Device* device, const bool ownsDevice, c
     // describe SDR content in an HDR container (BT.2408 white at 203 cd/m^2), which is what the output
     // stage encodes; a backend without VK_EXT_hdr_metadata reports Unsupported, which is accepted here.
     backend::HdrMetadata hdr;
-    hdr.maxContentLightLevel = impl.sdrWhiteNits;
-    hdr.maxFrameAverageLightLevel = impl.sdrWhiteNits;
+    hdr.maxContentLightLevel = impl.maxContentLightLevel > 0 ? impl.maxContentLightLevel : impl.sdrWhiteNits;
+    hdr.maxFrameAverageLightLevel = impl.maxFrameAverageLightLevel > 0 ? impl.maxFrameAverageLightLevel : impl.sdrWhiteNits;
     (void)device->setHdrMetadata(impl.swapchain, hdr);
   }
   if (configuration.outputColorSpace != backend::SwapchainColorSpace::Srgb &&
@@ -643,6 +645,23 @@ bool WindowSurface::drawExternalImage(const DrawList::ExternalImage& image, cons
     std::max(list.bounds.getRight(), deviceBounds.getRight()),
     std::max(list.bounds.getBottom(), deviceBounds.getBottom()));
   return true;
+}
+
+void WindowSurface::setHdrStaticMetadata(const uint16_t maxContentLightLevel,
+        const uint16_t maxFrameAverageLightLevel) {
+  if (mImpl == nullptr) return;
+  mImpl->maxContentLightLevel = maxContentLightLevel;
+  mImpl->maxFrameAverageLightLevel = maxFrameAverageLightLevel;
+  if (mImpl->device == nullptr || !mImpl->swapchain.valid() ||
+      mImpl->colorSpace != backend::SwapchainColorSpace::Hdr10Pq) {
+    return;
+  }
+  backend::HdrMetadata hdr;
+  if (maxContentLightLevel > 0) hdr.maxContentLightLevel = static_cast<float>(maxContentLightLevel);
+  if (maxFrameAverageLightLevel > 0) {
+    hdr.maxFrameAverageLightLevel = static_cast<float>(maxFrameAverageLightLevel);
+  }
+  (void) mImpl->device->setHdrMetadata(mImpl->swapchain, hdr);
 }
 
 void WindowSurface::setHdrBackground(HdrBackground background) {
