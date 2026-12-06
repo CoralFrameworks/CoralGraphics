@@ -292,6 +292,7 @@ set(PUBLIC_HDRS
     ${PUBLIC_HDR_DIR}/coral/graphics/DataTable.h
     ${PUBLIC_HDR_DIR}/coral/graphics/Enums.h
     ${PUBLIC_HDR_DIR}/coral/graphics/ExternalImage.h
+    ${PUBLIC_HDR_DIR}/coral/graphics/HdrColor.h
     ${PUBLIC_HDR_DIR}/coral/graphics/Font.h
     ${PUBLIC_HDR_DIR}/coral/graphics/FontFallback.h
     ${PUBLIC_HDR_DIR}/coral/graphics/FontManager.h

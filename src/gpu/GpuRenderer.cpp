@@ -268,8 +268,12 @@ struct PresentUniforms {
   float row2[4];
   /** `x` mode (0 PQ, 1 extended linear, 2 gamma), `y` source-encoded, `z` SDR white nits. */
   float parameters[4];
+  /** Destination rectangle of the HDR background in normalized top-left coordinates. */
+  float backgroundRect[4];
+  /** `x` primaries, `y` transfer, `z` headroom, `w` 1 when a background is present. */
+  float backgroundColor[4];
 };
-static_assert(sizeof(PresentUniforms) == 64, "present.frag's block must stay 64 bytes");
+static_assert(sizeof(PresentUniforms) == 96, "present.frag's block must stay 96 bytes");
 
 /** The Rec.709 primaries' linear conversion to Display P3, row by row. */
 constexpr float kRec709ToP3[3][3] = {
@@ -7492,6 +7496,20 @@ backend::Result GpuRenderer::present(const RenderTarget& source, RenderTarget& t
   uniforms.parameters[2] = parameters.sdrWhiteNits > 0.0f ? parameters.sdrWhiteNits : 203.0f;
   uniforms.parameters[3] = displayP3 ? 1.0f : 0.0f;
 
+  const bool hasBackground = parameters.background.valid && !parameters.sourceIsLinear &&
+                             parameters.background.image.isValid();
+  if (hasBackground) {
+    const PresentationBackground& background = parameters.background;
+    uniforms.backgroundRect[0] = background.rect[0];
+    uniforms.backgroundRect[1] = background.rect[1];
+    uniforms.backgroundRect[2] = background.rect[2];
+    uniforms.backgroundRect[3] = background.rect[3];
+    uniforms.backgroundColor[0] = static_cast<float>(background.color.primaries);
+    uniforms.backgroundColor[1] = static_cast<float>(background.color.transfer);
+    uniforms.backgroundColor[2] = background.color.headroom;
+    uniforms.backgroundColor[3] = background.image.bottomUp ? -1.0f : 1.0f;
+  }
+
   backend::Result result = ensureCommandBuffer();
   if (!backend::isSuccess(result)) return result;
   result = mCommandBuffer->reset();
@@ -7505,13 +7523,18 @@ backend::Result GpuRenderer::present(const RenderTarget& source, RenderTarget& t
           sizeof(uniforms));
   if (!backend::isSuccess(result)) return result;
 
-  const backend::DescriptorWrite writes[] = {
+  const backend::TextureHandle backgroundTexture =
+          hasBackground ? parameters.background.image.texture : mWhiteTexture;
+  const backend::TextureViewHandle backgroundView =
+          hasBackground ? parameters.background.image.view : backend::TextureViewHandle::invalid();
+  backend::DescriptorWrite writes[3] = {
     { 0, backend::BindingType::TextureSampler, source.color, mLinearClamp, {}, 0 },
-    { 1, backend::BindingType::TextureSampler, mWhiteTexture, mLinearClamp, {}, 0 },
+    { 1, backend::BindingType::TextureSampler, backgroundTexture, mLinearClamp, {}, 0 },
     { 2, backend::BindingType::UniformBuffer, backend::TextureHandle::invalid(),
       backend::TextureSamplerHandle::invalid(),
       { mUniformBuffers.back().handle, 0, kUniformSlotSize }, 0 },
   };
+  writes[1].view = backgroundView;
   result = mDevice->updateDescriptorSet(mPresentSet, writes, 3);
   if (!backend::isSuccess(result)) return result;
 

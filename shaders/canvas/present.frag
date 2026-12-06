@@ -49,6 +49,9 @@ layout(location = 0) out vec4 oColor;
 
 layout(set = 0, binding = 0) uniform sampler2D uSource;
 
+/** The optional HDR background; binding 1 is the layout's second sampler slot. */
+layout(set = 0, binding = 1) uniform sampler2D uBackground;
+
 layout(std140, set = 0, binding = 2) uniform PresentUniforms {
   vec4 uRow0;
   vec4 uRow1;
@@ -57,6 +60,12 @@ layout(std140, set = 0, binding = 2) uniform PresentUniforms {
   // y: 1 when the source is sRGB-encoded
   // z: SDR diffuse white in cd/m^2
   vec4 uParameters;
+  // x, y, width, height in normalized top-left UI coordinates
+  vec4 uBackgroundRect;
+  // x: primaries (0 sRGB, 1 Display P3, 2 BT.2020)
+  // y: transfer (0 sRGB, 1 linear, 2 PQ, 3 HLG)
+  // z: headroom/peak nits; w: nonzero when a background is present (negative = bottom-up)
+  vec4 uBackgroundColor;
 } uPresent;
 
 /** Decodes one sRGB-encoded channel to linear light. */
@@ -82,6 +91,66 @@ vec3 pqFromNits(vec3 nits) {
   return pow((c1 + c2 * p) / (1.0 + c3 * p), vec3(m2));
 }
 
+/** Decodes a BT.2100 PQ signal to linear light normalized so 1.0 is 10000 cd/m^2. */
+vec3 pqToLinear(vec3 encoded) {
+  const float m1 = 2610.0 / 16384.0;
+  const float m2 = 2523.0 / 4096.0 * 128.0;
+  const float c1 = 3424.0 / 4096.0;
+  const float c2 = 2413.0 / 4096.0 * 32.0;
+  const float c3 = 2392.0 / 4096.0 * 32.0;
+  vec3 p = pow(max(encoded, vec3(0.0)), vec3(1.0 / m2));
+  return pow(max(p - c1, vec3(0.0)) / max(c2 - c3 * p, vec3(1.0e-6)), vec3(1.0 / m1));
+}
+
+/** Decodes the BT.2100 HLG inverse OETF to scene linear light in 0..1. */
+vec3 hlgToLinear(vec3 encoded) {
+  const float a = 0.17883277;
+  const float b = 0.28466892;
+  const float c = 0.55991073;
+  vec3 low = encoded * encoded / 3.0;
+  vec3 high = (exp((encoded - c) / a) + b) / 12.0;
+  return mix(low, high, step(vec3(0.5), encoded));
+}
+
+/** Converts a source RGB in its own primaries to linear Display P3. */
+vec3 toDisplayP3(vec3 color, int primaries) {
+  if (primaries == 0) {
+    return vec3(dot(color, vec3(0.822592, 0.177561, 0.000000)),
+                dot(color, vec3(0.033199, 0.966814, 0.000000)),
+                dot(color, vec3(0.017085, 0.072397, 0.910532)));
+  }
+  if (primaries == 2) {
+    return vec3(dot(color, vec3(1.343578, -0.282180, -0.061390)),
+                dot(color, vec3(-0.065298, 1.075788, -0.010491)),
+                dot(color, vec3(-0.002822, -0.019599, 1.022429)));
+  }
+  return color;
+}
+
+/** The HDR background in the presentation target's linear Display P3 units. */
+vec3 backgroundLinear() {
+  if (uPresent.uBackgroundColor.w <= 0.0) return vec3(0.0);
+  vec2 uv = (vTexCoord - uPresent.uBackgroundRect.xy) / uPresent.uBackgroundRect.zw;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
+  if (uPresent.uBackgroundColor.w < 0.0) uv.y = 1.0 - uv.y;
+  vec3 color = texture(uBackground, uv).rgb;
+  int primaries = int(uPresent.uBackgroundColor.x + 0.5);
+  int transfer = int(uPresent.uBackgroundColor.y + 0.5);
+  if (transfer == 0) {
+    color = srgbToLinear(clamp(color, 0.0, 1.0));
+  } else if (transfer == 2) {
+    // PQ is normalized to 10000 cd/m^2; the window's linear target uses BT.2408 white at 203.
+    color = pqToLinear(color) * (10000.0 / max(uPresent.uParameters.z, 1.0));
+  } else if (transfer == 3) {
+    // HLG's OOTF scales scene light by the display peak; 1000 cd/m^2 is the BT.2100 reference.
+    float peak = uPresent.uBackgroundColor.z > 1.0 ? uPresent.uBackgroundColor.z : 1000.0;
+    color = hlgToLinear(color);
+    color *= pow(max(dot(color, vec3(0.2627, 0.6780, 0.0593)), 1.0e-6), 0.2) *
+             (peak / max(uPresent.uParameters.z, 1.0));
+  }
+  return toDisplayP3(color, primaries);
+}
+
 void main() {
   vec4 sampled = texture(uSource, vTexCoord);
 
@@ -101,6 +170,13 @@ void main() {
                         dot(uPresent.uRow1.xyz, linear),
                         dot(uPresent.uRow2.xyz, linear));
   converted = max(converted, vec3(0.0));
+
+  // The UI canvas is transparent over a video stage, so composite it over the HDR background before
+  // encoding. Opaque controls keep their colour; transparent stage pixels reveal the HDR image.
+  if (uPresent.uBackgroundColor.w != 0.0) {
+    vec3 background = backgroundLinear();
+    converted = converted * sampled.a + background * (1.0 - sampled.a);
+  }
 
   if (uPresent.uParameters.x < 0.5) {
     oColor = vec4(pqFromNits(converted * uPresent.uParameters.z), 1.0);

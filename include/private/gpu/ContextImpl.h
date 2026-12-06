@@ -22,6 +22,8 @@
 #include <coral/backend/Device.h>
 #include <coral/backend/Handles.h>
 #include <coral/backend/Types.h>
+#include <coral/graphics/ExternalImage.h>
+#include <coral/graphics/HdrColor.h>
 #include <coral/backend/Validation.h>
 
 #include <coral/graphics/Bitmap.h>
@@ -131,6 +133,15 @@ struct RenderTargetDescription {
  * PQ, extended linear or gamma-encoded P3. The pass is separate from the canvas so that the canvas can
  * keep its premultiplied 8-bit sRGB contract while the window does its colour management in float.
  */
+struct PresentationBackground {
+  /** The HDR texture to composite behind the UI canvas. An invalid image leaves the canvas opaque. */
+  graphics::ExternalImage image;
+  /** Destination rectangle in normalized top-left coordinates (x, y, width, height). */
+  float rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+  graphics::HdrColorInfo color;
+  bool valid = false;
+};
+
 struct PresentationParameters {
   /** True when @c source already holds linear P3 values rather than sRGB-encoded ones. */
   bool sourceIsLinear = false;
@@ -138,6 +149,8 @@ struct PresentationParameters {
   backend::SwapchainColorSpace outputColorSpace = backend::SwapchainColorSpace::Srgb;
   /** SDR diffuse white in cd/m^2, used by the PQ encode. */
   float sdrWhiteNits = 203.0f;
+  /** Optional HDR background composited under the UI canvas in the first presentation stage. */
+  PresentationBackground background;
 };
 
 /**
