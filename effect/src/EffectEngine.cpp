@@ -305,12 +305,46 @@ EffectResult EngineImpl::resetGraph() {
   flushAndWait();
 
   std::vector<std::shared_ptr<EffectNode>> nodes;
+  // The graph is reset from whatever thread owns the engine, while the runtimes own GPU resources
+  // (imported textures, staging buffers). `releaseResources()` has to run on the render thread with
+  // the device context current; destroying the nodes in place released them on the caller's thread,
+  // which crashed in glDeleteTextures on macOS. Collect the runtimes under the graph lock and hand
+  // the release to the render thread exactly as `detachNode()` does.
+  std::vector<std::shared_ptr<InputRuntime>> inputRuntimes;
+  std::vector<std::shared_ptr<OutputRuntime>> outputRuntimes;
   {
     const std::lock_guard<std::mutex> lock(mMutex);
     nodes = mGraph.nodes();
     std::string ignored;
     for (const std::shared_ptr<EffectNode>& node: nodes) {
-      if (node != nullptr) mGraph.detach(node->id(), ignored);
+      if (node == nullptr) continue;
+      mGraph.detach(node->id(), ignored);
+      if (const auto runtime = NodeAccess::inputRuntime(*node)) {
+        inputRuntimes.push_back(runtime);
+      }
+      if (const auto runtime = NodeAccess::outputRuntime(*node)) {
+        outputRuntimes.push_back(runtime);
+      }
+    }
+  }
+  if (!inputRuntimes.empty() || !outputRuntimes.empty()) {
+    Command command;
+    command.kind = Command::Kind::Retire;
+    command.retire = [inputRuntimes, outputRuntimes] {
+      for (const auto& runtime: inputRuntimes) {
+        if (runtime != nullptr) runtime->releaseResources();
+      }
+      for (const auto& runtime: outputRuntimes) {
+        if (runtime != nullptr) runtime->releaseResources();
+      }
+    };
+    if (!postCommand(std::move(command))) {
+      for (const auto& runtime: inputRuntimes) {
+        if (runtime != nullptr) runtime->releaseResources();
+      }
+      for (const auto& runtime: outputRuntimes) {
+        if (runtime != nullptr) runtime->releaseResources();
+      }
     }
   }
   for (const std::shared_ptr<EffectNode>& node: nodes) {
