@@ -18,6 +18,8 @@
 #define CORAL_GRAPHICS_GPU_WINDOWSURFACE_H
 
 #include <coral/graphics/Bitmap.h>
+#include <coral/graphics/ExternalImage.h>
+#include <coral/graphics/HdrColor.h>
 #include <coral/graphics/Canvas.h>
 
 #include <coral/gpu/ContextGroup.h>
@@ -351,6 +353,33 @@ class WindowSurface final {
    */
   bool drawExternalImage(const DrawList::ExternalImage& image, const Rect& deviceBounds,
     const Paint& paint);
+
+  /**
+   * A texture composited behind the UI canvas for the next presented frame.
+   *
+   * The texture is converted from its colour description into the window's linear P3 presentation
+   * target before the sRGB UI canvas is drawn over it. The UI canvas keeps its normal 8-bit contract,
+   * so transparent pixels (a video stage) reveal the HDR image and opaque controls draw on top.
+   *
+   * `owner` keeps a producer's ring slot or platform handle alive until the next `setHdrBackground`
+   * or until the surface is destroyed. The image is borrowed, not copied.
+   */
+  struct HdrBackground {
+    graphics::ExternalImage image;
+    std::shared_ptr<void> owner;
+    graphics::HdrColorInfo color;
+    /** Destination in normalized top-left coordinates: x, y, width, height. */
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 1.0f;
+    float height = 1.0f;
+
+    [[nodiscard]] bool valid() const noexcept { return image.isValid() && width > 0.0f && height > 0.0f; }
+  };
+
+  /** Sets (or replaces) the HDR background used by the next present. */
+  void setHdrBackground(HdrBackground background);
+  void clearHdrBackground();
 
   /**
    * Submits the frame and presents it.

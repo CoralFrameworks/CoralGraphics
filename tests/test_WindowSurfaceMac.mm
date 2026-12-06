@@ -27,6 +27,7 @@
  */
 
 #include <coral/gpu/MetalDisplayLink.h>
+#include <coral/gpu/Surface.h>
 #include <coral/gpu/WindowSurface.h>
 
 #include <coral/graphics/Canvas.h>
@@ -211,4 +212,56 @@ TEST(WindowSurfaceMac, RendersIntoTheDrawableCAMetalDisplayLinkSupplies) {
   link->stop();
   link.reset();
   state.surface.reset();
+}
+
+TEST(WindowSurfaceMac, CompositesAnHdrBackgroundBehindTheTransparentCanvas) {
+  TestWindow window;
+  if (!window.create()) GTEST_SKIP() << "no window server or Metal layer is available";
+
+  graphics::gpu::WindowSurface::Configuration configuration;
+  configuration.nativeWindow = (__bridge void*) window.layer;
+  configuration.nativeWindowSystem = backend::NativeWindowSystem::Metal;
+  configuration.width = 32;
+  configuration.height = 32;
+  configuration.preferred = backend::Backend::Metal;
+  configuration.outputColorSpace = backend::SwapchainColorSpace::ExtendedLinearP3;
+  auto surface = graphics::gpu::WindowSurface::make(configuration);
+  if (surface == nullptr) GTEST_SKIP() << "an EDR Metal window surface could not be created";
+  if (surface->displayColorSpace() != backend::SwapchainColorSpace::ExtendedLinearP3) {
+    GTEST_SKIP() << "the display did not grant the EDR colour space";
+  }
+  backend::Device* device = surface->device();
+  if (device == nullptr) GTEST_SKIP() << "the window surface has no device";
+
+  graphics::gpu::SurfaceConfiguration producerConfiguration;
+  producerConfiguration.width = 32;
+  producerConfiguration.height = 32;
+  producerConfiguration.stencil = false;
+  auto producer = graphics::gpu::Surface::makeOn(device, producerConfiguration);
+  if (producer == nullptr) GTEST_SKIP() << "a producer surface could not be created on the window device";
+  graphics::Canvas* producerCanvas = producer->beginFrame();
+  ASSERT_NE(producerCanvas, nullptr) << producer->diagnostics();
+  producerCanvas->clear(graphics::Color::MakeRGBA8(255, 0, 0, 255));
+  ASSERT_TRUE(producer->submit()) << producer->diagnostics();
+  ASSERT_TRUE(producer->waitIdle()) << producer->diagnostics();
+
+  graphics::gpu::WindowSurface::HdrBackground background;
+  background.image.texture = producer->target();
+  background.image.width = producer->width();
+  background.image.height = producer->height();
+  background.image.format = backend::PixelFormat::R8G8B8A8_UNORM;
+  background.image.premultiplied = false;
+  background.color.primaries = graphics::HdrPrimaries::Srgb;
+  background.color.transfer = graphics::HdrTransfer::Linear;
+  background.color.headroom = 1.0f;
+  surface->setHdrBackground(std::move(background));
+
+  graphics::Canvas* canvas = surface->beginFrame();
+  ASSERT_NE(canvas, nullptr) << surface->diagnostics();
+  // The stage is transparent; an opaque control is drawn over the centre.
+  canvas->clear(graphics::Color::MakeRGBA8(0, 0, 0, 0));
+  graphics::Paint control;
+  control.color = graphics::Color::MakeRGBA8(0, 0, 255, 255);
+  canvas->drawRect(graphics::Rect::MakeLTRB(8.0f, 8.0f, 24.0f, 24.0f), control);
+  EXPECT_TRUE(surface->present()) << surface->diagnostics();
 }

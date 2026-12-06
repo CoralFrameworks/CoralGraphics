@@ -16,6 +16,8 @@
 
 #include <coral/gpu/WindowSurface.h>
 
+#include <optional>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -127,6 +129,8 @@ struct WindowSurface::Impl {
   bool displayLinkFrame = false;
   /** True when the targets carry PQ numbers; drives the presentation pass and every recreated target. */
   bool pqOutput = false;
+  /** Optional HDR image composited behind the sRGB UI canvas before presentation. */
+  std::optional<HdrBackground> hdrBackground;
   /** What the caller asked the swapchain for; the granted value is `colorSpace`. */
   backend::SwapchainColorSpace requestedColorSpace = backend::SwapchainColorSpace::Srgb;
   /** The colour space the swapchain actually granted. */
@@ -641,6 +645,19 @@ bool WindowSurface::drawExternalImage(const DrawList::ExternalImage& image, cons
   return true;
 }
 
+void WindowSurface::setHdrBackground(HdrBackground background) {
+  if (mImpl == nullptr) return;
+  if (!background.valid()) {
+    mImpl->hdrBackground.reset();
+    return;
+  }
+  mImpl->hdrBackground = std::move(background);
+}
+
+void WindowSurface::clearHdrBackground() {
+  if (mImpl != nullptr) mImpl->hdrBackground.reset();
+}
+
 bool WindowSurface::blitToSwapchain(bool waitAcquire) {
   if (mImpl == nullptr || !mImpl->uiTarget.isValid() || !mImpl->swapchainTarget.isValid()) {
     if (mImpl != nullptr) mImpl->diagnostics = "the window blit has no UI or swapchain target";
@@ -718,10 +735,22 @@ bool WindowSurface::blitToSwapchain(bool waitAcquire) {
     }
   }
 
+  PresentationBackground background;
+  if (mImpl->hdrBackground.has_value() && mImpl->hdrBackground->valid()) {
+    const HdrBackground& source = *mImpl->hdrBackground;
+    background.image = source.image;
+    background.rect[0] = source.x;
+    background.rect[1] = source.y;
+    background.rect[2] = source.width;
+    background.rect[3] = source.height;
+    background.color = source.color;
+    background.valid = true;
+  }
   const PresentationParameters linearParameters {
     .sourceIsLinear = false,
     .outputColorSpace = backend::SwapchainColorSpace::ExtendedLinearP3,
     .sdrWhiteNits = mImpl->sdrWhiteNits,
+    .background = background,
   };
   backend::Result result = mImpl->context->present(mImpl->uiTarget, mImpl->linearTarget, linearParameters);
   if (!backend::isSuccess(result)) {
