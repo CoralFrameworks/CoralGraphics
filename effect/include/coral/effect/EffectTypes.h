@@ -149,14 +149,29 @@ enum class EffectHdrTransfer : uint8_t { PQ, HLG };
 /**
  * How a linear HDR image is mapped into the target's display range.
  *
- * `Aces` and `Hable` are filmic curves: the first is the ACES fitted approximation, the second the
- * Uncharted 2 curve. `PbrNeutral` is Filament's PBR-neutral peak compressor, which desaturates
- * highlights instead of clipping saturated BT.2020 primaries. `Reinhard` is the
+ * `Aces` is Filament's fitted ACESLegacy curve and `Hable` the Uncharted 2 curve. `PbrNeutral` is
+ * Filament's PBR-neutral peak compressor, which desaturates highlights instead of clipping saturated
+ * BT.2020 primaries, and `Gt7` is Filament's GT7 perceptual curve. `Reinhard` is the
  * luminance-preserving rational curve, which keeps more of the mid-tones but rolls highlights off
  * more slowly. All are designed for a linear BT.2020 input after the HLG/PQ transfer has been
  * decoded and the HLG OOTF applied.
  */
-enum class EffectToneMapMode : uint8_t { Reinhard, Aces, Hable, PbrNeutral, Gt7 };
+enum class EffectToneMapMode : uint8_t {
+  Reinhard,
+  Aces,
+  Hable,
+  PbrNeutral,
+  Gt7,
+  /**
+   * Chooses the operator from the frame's transfer function.
+   *
+   * PQ/HDR10 uses Filament's PBR-neutral peak compressor, which desaturates only the highlights that
+   * leave the display range; HLG uses Filament's GT7 curve, whose perceptual toe is tuned for camera
+   * HLG's higher diffuse white. Both target 250 cd/m^2; a calibrated host overrides that through
+   * `setHdrToneMap()`.
+   */
+  Auto,
+};
 
 /**
  * The colour space of a frame or image. sRGB is the default; DisplayP3/BT.2020 are surface data-space

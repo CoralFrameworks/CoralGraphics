@@ -123,7 +123,9 @@ struct P010Texture {
   ComPtr<ID3D11DeviceContext> context;
   ComPtr<ID3D11Texture2D> texture;
 
-  bool create(const uint16_t code, const uint32_t size) {
+  bool create(const uint16_t code, const uint32_t size) { return create(code, code, size); }
+
+  bool create(const uint16_t lumaCode, const uint16_t chromaCode, const uint32_t size) {
     D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1 };
     HRESULT created = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
@@ -138,10 +140,21 @@ struct P010Texture {
     // D3D11 and Vulkan plane pitches agree; a 16-pixel test surface is the pathological case where they
     // do not, and its chroma plane is not representative of a real video surface.
     const uint32_t rowPitch = ((size * 2 + 127) / 128) * 128;
+    const uint32_t rowWords = rowPitch / 2;
     const uint32_t chromaRows = size / 2;
-    std::vector<uint16_t> pixels(static_cast<size_t>(rowPitch / 2) * (size + chromaRows));
-    const uint16_t stored = static_cast<uint16_t>(code << 6);
-    for (size_t index = 0; index < pixels.size(); ++index) pixels[index] = stored;
+    std::vector<uint16_t> pixels(static_cast<size_t>(rowWords) * (size + chromaRows));
+    const uint16_t luma = static_cast<uint16_t>(lumaCode << 6);
+    const uint16_t chroma = static_cast<uint16_t>(chromaCode << 6);
+    for (uint32_t row = 0; row < size; ++row) {
+      for (uint32_t column = 0; column < rowWords; ++column) {
+        pixels[static_cast<size_t>(row) * rowWords + column] = luma;
+      }
+    }
+    for (uint32_t row = 0; row < chromaRows; ++row) {
+      for (uint32_t column = 0; column < rowWords; ++column) {
+        pixels[static_cast<size_t>(size) * rowWords + static_cast<size_t>(row) * rowWords + column] = chroma;
+      }
+    }
 
     D3D11_TEXTURE2D_DESC description{};
     description.Width = size;
@@ -373,7 +386,7 @@ TEST(WindowsD3D11Input, P010HlgSurfaceToneMapsToSdr) {
   ASSERT_NE(pass, nullptr);
   ASSERT_NE(output, nullptr);
 
-  input->setHdrToneMap(coral::EffectToneMapMode::Aces, 1.0f, 100.0f);
+  input->setHdrToneMap(coral::EffectToneMapMode::Auto, 1.0f, 0.0f);
   coral::PixelBufferView view;
   view.width = kP010Size;
   view.height = kP010Size;
@@ -414,6 +427,69 @@ TEST(WindowsD3D11Input, P010HlgSurfaceToneMapsToSdr) {
   EXPECT_NEAR(pixels[centre + 0], pixels[centre + 1], 6);
   EXPECT_NEAR(pixels[centre + 1], pixels[centre + 2], 6);
   EXPECT_NEAR(pixels[centre + 3], 255, 4);
+  engine->stop();
+}
+
+TEST(WindowsD3D11Input, P010PqSurfaceToneMapsToSdr) {
+  constexpr uint32_t kP010Size = 128;
+  // A mid-bright PQ code, the luma of the sky in the HDR10 fixture.
+  P010Texture producer;
+  if (!producer.create(590, 512, kP010Size)) GTEST_SKIP() << "no D3D11 device that can create a shared P010 texture";
+
+  coral::EffectEngineConfig config;
+  config.renderWidth = kP010Size;
+  config.renderHeight = kP010Size;
+  config.renderMode = coral::EffectRenderMode::Manual;
+
+  const auto engine = coral::EffectEngine::create(config);
+  ASSERT_NE(engine, nullptr);
+  const auto input = coral::WindowsD3D11InputNode::create(producer.texture.Get(), kP010Size, kP010Size,
+                                                          coral::EffectPixelFormat::YUV420);
+  const auto pass = engine->createEffectNode("p010-pq-copy");
+  const auto output = coral::ReadbackOutputNode::create();
+  ASSERT_NE(input, nullptr);
+  ASSERT_NE(pass, nullptr);
+  ASSERT_NE(output, nullptr);
+
+  input->setHdrToneMap(coral::EffectToneMapMode::Auto, 1.0f, 0.0f);
+  coral::PixelBufferView view;
+  view.width = kP010Size;
+  view.height = kP010Size;
+  view.format = coral::EffectPixelFormat::YUV420;
+  view.storage = coral::PixelBufferStorageKind::D3D11Texture;
+  view.nativeKind = coral::NativeHandleKind::D3D11Texture2D;
+  view.nativeHandle = producer.texture.Get();
+  view.p010 = true;
+  view.bt2020 = true;
+  view.hdr = true;
+  view.hdrTransfer = coral::EffectHdrTransfer::PQ;
+  view.timestamp = coral::RenderTime::fromTicks(7, 60);
+  ASSERT_EQ(input->submit(view), coral::EffectResult::Success);
+
+  coral::EffectShaderDesc shader;
+  shader.name = "test/d3d11-p010-pq-copy";
+  shader.fragmentSource = "  return texture(uInput0, uv);";
+  shader.inputCount = 1;
+  ASSERT_EQ(pass->setShader(shader), coral::EffectResult::Success);
+  ASSERT_EQ(engine->attach(input), coral::EffectResult::Success);
+  ASSERT_EQ(engine->attach(output), coral::EffectResult::Success);
+  ASSERT_EQ(engine->connect(input, pass), coral::EffectResult::Success);
+  ASSERT_EQ(engine->connect(pass, output), coral::EffectResult::Success);
+  ASSERT_EQ(engine->setOutput(output), coral::EffectResult::Success);
+
+  const coral::EffectResult started = engine->start();
+  if (started == coral::EffectResult::DeviceLost) GTEST_SKIP() << engine->diagnostics();
+  ASSERT_EQ(started, coral::EffectResult::Success) << engine->diagnostics();
+  ASSERT_EQ(engine->execute(), coral::EffectResult::Success) << engine->diagnostics();
+
+  std::vector<uint8_t> pixels;
+  coral::EffectFrame delivered;
+  ASSERT_TRUE(output->waitForFrame(&delivered, &pixels)) << engine->diagnostics();
+  ASSERT_EQ(pixels.size(), static_cast<size_t>(kP010Size) * kP010Size * 4);
+  const size_t centre = (static_cast<size_t>(kP010Size / 2) * kP010Size + kP010Size / 2) * 4;
+  EXPECT_GT(pixels[centre + 0], 10);
+  EXPECT_NEAR(pixels[centre + 0], pixels[centre + 1], 6);
+  EXPECT_NEAR(pixels[centre + 1], pixels[centre + 2], 6);
   engine->stop();
 }
 

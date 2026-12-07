@@ -82,9 +82,9 @@ struct VideoFrameInputNode::State {
   bool repeat = true;
   bool gpuConversion = false;
   EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
-  EffectToneMapMode toneMapMode = EffectToneMapMode::Reinhard;
+  EffectToneMapMode toneMapMode = EffectToneMapMode::Auto;
   float exposure = 1.0f;
-  float paperWhiteNits = 100.0f;
+  float paperWhiteNits = 0.0f;
   uint64_t dropped = 0;
 };
 
@@ -217,13 +217,17 @@ public:
       return false;
     }
     bool gpuConversion = false;
-  EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
-  EffectToneMapMode toneMapMode = EffectToneMapMode::Reinhard;
-  float exposure = 1.0f;
-  float paperWhiteNits = 100.0f;
+    EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
+    EffectToneMapMode toneMapMode = EffectToneMapMode::Auto;
+    float exposure = 1.0f;
+    float paperWhiteNits = 0.0f;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
       gpuConversion = mState->gpuConversion;
+      gpuOutputFormat = mState->gpuOutputFormat;
+      toneMapMode = mState->toneMapMode;
+      exposure = mState->exposure;
+      paperWhiteNits = mState->paperWhiteNits;
     }
     if (frame.source == EffectFrameSource::HardwareBuffer) {
       if (!context.core->convertHardwareBufferYuv(context.commands, frame.hardwareBuffer.get(),
@@ -521,7 +525,8 @@ void VideoFrameInputNode::setHdrToneMap(const EffectToneMapMode mode, const floa
   const std::lock_guard<std::mutex> lock(mState->mutex);
   mState->toneMapMode = mode;
   mState->exposure = exposure > 0.0f ? exposure : 1.0f;
-  mState->paperWhiteNits = paperWhiteNits > 0.0f ? paperWhiteNits : 100.0f;
+  // Zero means "use the transfer's default paper white"; the GPU conversion resolves it.
+  mState->paperWhiteNits = paperWhiteNits > 0.0f ? paperWhiteNits : 0.0f;
 }
 
 uint32_t VideoFrameInputNode::width() const noexcept {

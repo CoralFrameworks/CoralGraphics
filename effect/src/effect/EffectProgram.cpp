@@ -528,6 +528,204 @@ float effectLuminance(vec3 colour) { return dot(colour, vec3(0.2126, 0.7152, 0.0
 vec2 effectTexelStep() { return effectSourceSize().zw; }
 )";
 
+// ------------------------------------------------------------------------------------------------
+// HDR tone mapping
+// ------------------------------------------------------------------------------------------------
+// Adapted from Filament's ToneMapper.cpp / ColorSpaceUtils.h, Copyright (C) 2021 The Android Open
+// Source Project, Apache License 2.0. The operators take linear Rec.2020 in nits and return linear
+// SDR Rec.709; effectToneMapSdr applies the sRGB transfer for the normal CoralUI canvas. Keeping
+// the curves here rather than in each YUV conversion shader is what makes the CPU, D3D11 and
+// Android paths agree.
+source += R"GLSL(
+float effectSrgbEncode1(float v) {
+  v = max(v, 0.0);
+  return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1.0 / 2.4) - 0.055;
+}
+
+vec3 effectSrgbEncode(vec3 c) {
+  return vec3(effectSrgbEncode1(c.r), effectSrgbEncode1(c.g), effectSrgbEncode1(c.b));
+}
+
+vec3 effectRec2020ToRec709(vec3 c) {
+  return vec3(
+    1.6605 * c.r - 0.5876 * c.g - 0.0728 * c.b,
+   -0.1246 * c.r + 1.1329 * c.g - 0.0083 * c.b,
+   -0.0182 * c.r - 0.1006 * c.g + 1.1187 * c.b);
+}
+
+// Filament ACESLegacyToneMapper. Frames are normalized so 1.0 is 100 cd/m^2, which is the reference
+// luminance the ACES fit expects; brightness is the legacy 1/0.6 boost.
+vec3 effectAcesLegacy(vec3 x, float brightness) {
+  vec3 ap0 = vec3(
+    0.66258471 * x.r + 0.03252843 * x.g - 0.00846807 * x.b,
+    0.15566469 * x.r + 0.86521969 * x.g + 0.03477944 * x.b,
+    0.17705679 * x.r + 0.10132163 * x.g + 1.05303802 * x.b);
+  float ap0Min = min(ap0.r, min(ap0.g, ap0.b));
+  float ap0Max = max(ap0.r, max(ap0.g, ap0.b));
+  float ap0Sat = (max(ap0Max, 1e-5) - max(ap0Min, 1e-5)) / max(ap0Max, 1e-2);
+  float chroma = sqrt(max(ap0.b * (ap0.b - ap0.g) + ap0.g * (ap0.g - ap0.r) +
+                          ap0.r * (ap0.r - ap0.b), 0.0));
+  float ycIn = (ap0.b + ap0.g + ap0.r + 1.75 * chroma) / 3.0;
+  float shaperX = (ap0Sat - 0.4) / 0.2;
+  float shaperT = max(1.0 - abs(shaperX / 2.0), 0.0);
+  float shaperS = (1.0 + sign(shaperX) * (1.0 - shaperT * shaperT)) / 2.0;
+  float glow = 1.0;
+  if (ycIn <= 2.0 / 3.0 * 0.08) {
+    glow = 1.0 + 0.05 * shaperS;
+  } else if (ycIn < 2.0 * 0.08) {
+    glow = 1.0 + 0.05 * shaperS * (0.08 / ycIn - 0.5);
+  }
+  ap0 *= glow;
+
+  float hue = 0.0;
+  if (!(ap0.r == ap0.g && ap0.g == ap0.b)) {
+    hue = degrees(atan(sqrt(3.0) * (ap0.g - ap0.b), 2.0 * ap0.r - ap0.g - ap0.b));
+    if (hue < 0.0) hue += 360.0;
+  }
+  float centeredHue = hue;
+  if (centeredHue < -180.0) centeredHue += 360.0;
+  else if (centeredHue > 180.0) centeredHue -= 360.0;
+  float hueWeight = smoothstep(0.0, 1.0, 1.0 - abs(2.0 * centeredHue / 135.0));
+  hueWeight *= hueWeight;
+  ap0.r += hueWeight * ap0Sat * (0.03 - ap0.r) * 0.18;
+
+  vec3 ap1 = clamp(vec3(
+     1.4514393161 * ap0.r - 0.0765537734 * ap0.g + 0.0083161484 * ap0.b,
+    -0.2365107469 * ap0.r + 1.1762296998 * ap0.g - 0.0060324498 * ap0.b,
+    -0.2149285693 * ap0.r - 0.0996759264 * ap0.g + 0.9977163014 * ap0.b),
+    vec3(0.0), vec3(65504.0));
+  float ap1Y0 = dot(ap1, vec3(0.272229, 0.674082, 0.0536895));
+  ap1 = mix(vec3(ap1Y0), ap1, 0.96);
+  ap1 *= brightness;
+  vec3 p = (ap1 * (2.785085 * ap1 + 0.107772)) /
+           (ap1 * (2.936045 * ap1 + 0.887122) + 0.806889);
+  vec3 xyz = vec3(
+     0.6624541811 * p.r + 0.1340042065 * p.g + 0.1561876870 * p.b,
+     0.2722287168 * p.r + 0.6740817658 * p.g + 0.0536895174 * p.b,
+    -0.0055746495 * p.r + 0.0040607335 * p.g + 1.0103391003 * p.b);
+  vec3 xyy = vec3(xyz.x / max(dot(xyz, vec3(1.0)), 1e-5),
+                  xyz.y / max(dot(xyz, vec3(1.0)), 1e-5), xyz.y);
+  xyy.z = pow(clamp(xyy.z, 0.0, 65504.0), 0.9811);
+  xyz = vec3(xyy.x * xyy.z / max(xyy.y, 1e-5),
+             xyy.z,
+             (1.0 - xyy.x - xyy.y) * xyy.z / max(xyy.y, 1e-5));
+  p = vec3(
+     1.6410233797 * xyz.x - 0.3248032942 * xyz.y - 0.2364246952 * xyz.z,
+    -0.6636628587 * xyz.x + 1.6153315917 * xyz.y + 0.0167563477 * xyz.z,
+     0.0117218943 * xyz.x - 0.0082844420 * xyz.y + 0.9883948585 * xyz.z);
+  float pY = dot(p, vec3(0.272229, 0.674082, 0.0536895));
+  p = mix(vec3(pY), p, 0.93);
+  vec3 rec2020 = vec3(
+     1.05062929 * p.r + 0.01887964 * p.g + 0.00554793 * p.b,
+    -0.02568664 * p.r + 0.99050215 * p.g - 0.03467253 * p.b,
+    -0.01856494 * p.r - 0.00775636 * p.g + 0.95346172 * p.b);
+  return max(effectRec2020ToRec709(rec2020), vec3(0.0));
+}
+
+vec3 effectRec2020ToICtCp(vec3 x) {
+  float a = 0.17883277;
+  float b = 0.28466892;
+  float c = 0.55991073;
+  vec3 lms = max(vec3(
+    (x.r * 1688.0 + x.g * 2146.0 + x.b * 262.0) / 4096.0,
+    (x.r * 683.0 + x.g * 2951.0 + x.b * 462.0) / 4096.0,
+    (x.r * 99.0 + x.g * 309.0 + x.b * 3688.0) / 4096.0), vec3(0.0));
+  vec3 lmsPq = pow((0.8359375 + 18.8515625 * pow(lms / 10000.0, vec3(0.1593017578125))) /
+                   (1.0 + 18.6875 * pow(lms / 10000.0, vec3(0.1593017578125))),
+                   vec3(78.84375));
+  return vec3(
+    (2048.0 * lmsPq.r + 2048.0 * lmsPq.g) / 4096.0,
+    (6610.0 * lmsPq.r - 13613.0 * lmsPq.g + 7003.0 * lmsPq.b) / 4096.0,
+    (17933.0 * lmsPq.r - 17390.0 * lmsPq.g - 543.0 * lmsPq.b) / 4096.0);
+}
+
+vec3 effectICtCpToRec2020(vec3 x) {
+  vec3 lmsPq = vec3(
+    x.r + 0.00860904 * x.g + 0.11103 * x.b,
+    x.r - 0.00860904 * x.g - 0.11103 * x.b,
+    x.r + 0.560031 * x.g - 0.320627 * x.b);
+  vec3 lms = 10000.0 * pow(max(lmsPq - 0.8359375, vec3(0.0)) /
+                           max(18.8515625 - 18.6875 * lmsPq, vec3(1e-6)),
+                           vec3(1.0 / 0.1593017578125));
+  return vec3(
+     3.43661 * lms.r - 2.50645 * lms.g + 0.0698454 * lms.b,
+    -0.79133 * lms.r + 1.9836 * lms.g - 0.192271 * lms.b,
+    -0.0259499 * lms.r - 0.0989137 * lms.g + 1.12486 * lms.b) / 10000.0;
+}
+
+// Filament GT7ToneMapper, parameterized by the SDR paper white. The curve is the same as Filament's
+// SDR configuration; the toe/shoulder constants are derived from the target so an HDR10 paper white
+// of 203 nits and an HLG paper white of 250 nits both land on 1.0.
+vec3 effectGt7(vec3 color, float targetFb) {
+  targetFb = max(targetFb, 0.1);
+  vec3 ucs = effectRec2020ToICtCp(max(color, vec3(0.0)) * 100.0);
+  float k = (0.444 - 1.0) / (0.25 - 1.0);
+  float ka = targetFb * 0.444 + targetFb * k;
+  float kb = -targetFb * k * exp(0.444 / k);
+  float kc = -1.0 / (k * targetFb);
+  vec3 weight = smoothstep(vec3(0.0), vec3(0.538), color);
+  vec3 toe = vec3(0.538) * pow(max(color, vec3(1e-6)) / 0.538, vec3(1.28));
+  vec3 shoulder = ka + kb * exp(color * kc);
+  vec3 skew = mix(toe, color, weight);
+  skew = mix(skew, shoulder, step(vec3(0.444 * targetFb), color));
+  vec3 skewNits = skew * 100.0;
+  vec3 skewLms = max(vec3(
+    (skewNits.r * 1688.0 + skewNits.g * 2146.0 + skewNits.b * 262.0) / 4096.0,
+    (skewNits.r * 683.0 + skewNits.g * 2951.0 + skewNits.b * 462.0) / 4096.0,
+    (skewNits.r * 99.0 + skewNits.g * 309.0 + skewNits.b * 3688.0) / 4096.0), vec3(0.0));
+  vec3 skewPq = pow((0.8359375 + 18.8515625 * pow(skewLms / 10000.0, vec3(0.1593017578125))) /
+                    (1.0 + 18.6875 * pow(skewLms / 10000.0, vec3(0.1593017578125))),
+                    vec3(78.84375));
+  vec3 skewUcs = vec3(
+    (2048.0 * skewPq.r + 2048.0 * skewPq.g) / 4096.0,
+    (6610.0 * skewPq.r - 13613.0 * skewPq.g + 7003.0 * skewPq.b) / 4096.0,
+    (17933.0 * skewPq.r - 17390.0 * skewPq.g - 543.0 * skewPq.b) / 4096.0);
+  float targetUcs = effectRec2020ToICtCp(vec3(targetFb * 100.0)).x;
+  float chroma = 1.0 - smoothstep(0.98, 1.16, ucs.x / max(targetUcs, 1e-5));
+  vec3 scaled = effectICtCpToRec2020(vec3(skewUcs.x, ucs.y * chroma, ucs.z * chroma));
+  vec3 outColor = (1.0 / targetFb) * min(mix(skew, scaled, 0.6), vec3(targetFb));
+  return max(effectRec2020ToRec709(outColor), vec3(0.0));
+}
+
+vec3 effectPbrNeutral(vec3 color) {
+  const float startCompression = 0.76;
+  const float desaturation = 0.15;
+  float xMin = min(color.r, min(color.g, color.b));
+  float offset = xMin < 0.08 ? xMin - 6.25 * xMin * xMin : 0.04;
+  color -= offset;
+  float peak = max(color.r, max(color.g, color.b));
+  if (peak > startCompression) {
+    float d = 1.0 - startCompression;
+    float newPeak = 1.0 - d * d / (peak + d - startCompression);
+    color *= newPeak / peak;
+    float desat = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+    color = mix(color, vec3(newPeak), desat);
+  }
+  return max(effectRec2020ToRec709(max(color, vec3(0.0))), vec3(0.0));
+}
+
+vec3 effectHable(vec3 x) {
+  vec3 hx = (x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x + 0.50) + 0.006) - 0.0666667;
+  return max(hx / 0.7268, vec3(0.0));
+}
+
+vec3 effectReinhard(vec3 x, float paper) {
+  float toneY = dot(x, vec3(0.2126, 0.7152, 0.0722));
+  float mappedY = toneY / (toneY + max(paper, 1e-5));
+  return toneY > 1e-5 ? max(x * (mappedY / toneY), vec3(0.0)) : max(x, vec3(0.0));
+}
+
+vec3 effectToneMapSdr(vec3 linearNits, int mode, float paperNits, float exposure) {
+  float paper = max(paperNits, 1.0);
+  vec3 color = max(linearNits, vec3(0.0)) * exposure;
+  if (mode == 1) return effectSrgbEncode(effectAcesLegacy(color / 100.0, 1.6666667));
+  if (mode == 2) return effectSrgbEncode(effectHable(color / paper * 2.0));
+  if (mode == 3) return effectSrgbEncode(effectPbrNeutral(color / paper));
+  if (mode == 4) return effectSrgbEncode(effectGt7(color / 100.0, paper / 100.0));
+  return effectSrgbEncode(effectReinhard(color, paper));
+}
+)GLSL";
+
   source += "vec4 effectMain(vec2 uv);\n";
   source += topDownTargets
                 ? "void main() {\n  vDevice = vUV;\n  effectColor = effectMain(vUV);\n}\n"

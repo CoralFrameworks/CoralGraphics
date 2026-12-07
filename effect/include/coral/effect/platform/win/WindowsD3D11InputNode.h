@@ -111,7 +111,8 @@ public:
    * The transfer function, BT.2020 flag and HDR10 metadata are per-frame properties and come from
    * `submit(const PixelBufferView&)`; these are the presentation choices a caller makes once. The
    * conversion produces SDR RGBA8, so `paperWhiteNits` is the diffuse-white level the tone curve maps into
-   * that range. It has no effect on an SDR frame.
+   * that range; a non-positive value keeps the transfer's default target. `Auto` resolves to Filament's
+   * PBR-neutral compressor for PQ and GT7 for HLG. The controls have no effect on an SDR frame.
    */
   void setHdrToneMap(EffectToneMapMode mode, float exposure, float paperWhiteNits);
 

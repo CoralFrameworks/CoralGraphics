@@ -40,6 +40,33 @@
 
 namespace coral::detail {
 
+namespace {
+
+/**
+ * Resolves the automatic tone mapper from the frame's transfer function.
+ *
+ * PQ/HDR10 takes Filament's PBR-neutral compressor, which keeps saturated highlights from clipping;
+ * HLG takes Filament's GT7, whose toe keeps the higher HLG diffuse white from washing out. An
+ * explicit mode always wins.
+ */
+EffectToneMapMode resolveToneMapMode(const EffectToneMapMode mode, const EffectHdrTransfer transfer) {
+  if (mode != EffectToneMapMode::Auto) return mode;
+  // HLG camera material benefits from GT7's perceptual toe; HDR10's high, sparse highlights are
+  // better served by Filament's PBR-neutral compressor, which desaturates only the peak instead of
+  // clipping a saturated BT.2020 primary.
+  return transfer == EffectHdrTransfer::HLG ? EffectToneMapMode::Gt7 : EffectToneMapMode::PbrNeutral;
+}
+
+/** The SDR paper white a transfer function is presented at when the host did not name one. */
+float defaultPaperWhiteNits(const EffectHdrTransfer /*transfer*/) {
+  // 250 cd/m^2 is Filament's SDR presentation target: the GT7 curve and the PBR-neutral compressor
+  // both use it, and a typical desktop SDR display sits near it. A host with a calibrated display
+  // overrides it through setHdrToneMap().
+  return 250.0f;
+}
+
+} // namespace anonymous
+
 // ==================================================================================================
 // FrameCompletion
 // ==================================================================================================
@@ -1195,7 +1222,7 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
   // view. The default is the historical SDR conversion; an HDR caller uses the overload below.
   return convertYuvNv12Textures(commands, y, uv, backend::TextureViewHandle::invalid(),
           backend::TextureViewHandle::invalid(), width, height, bt709, fullRange, p010, hdr, hdrTransfer,
-          EffectPixelFormat::RGBA8, EffectToneMapMode::Reinhard, 1.0f, 100.0f, maxCll, maxFall, out, error);
+          EffectPixelFormat::RGBA8, EffectToneMapMode::Auto, 1.0f, 0.0f, maxCll, maxFall, out, error);
 }
 
 bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
@@ -1209,10 +1236,12 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
     error = "the NV12 conversion has no command buffer or plane textures";
     return false;
   }
+  const EffectToneMapMode resolvedMode = resolveToneMapMode(toneMapMode, hdrTransfer);
+  const float resolvedPaper = paperWhiteNits > 0.0f ? paperWhiteNits : defaultPaperWhiteNits(hdrTransfer);
   if (mNv12Program == nullptr || mNv12Bt709 != bt709 || mNv12FullRange != fullRange ||
       mNv12P010 != p010 || mNv12Hdr != hdr || mNv12HdrTransfer != hdrTransfer ||
-      mNv12Target != targetFormat || mNv12ToneMap != toneMapMode || mNv12Exposure != exposure ||
-      mNv12PaperWhite != paperWhiteNits || mNv12MaxCll != maxCll || mNv12MaxFall != maxFall) {
+      mNv12Target != targetFormat || mNv12ToneMap != resolvedMode || mNv12Exposure != exposure ||
+      mNv12PaperWhite != resolvedPaper || mNv12MaxCll != maxCll || mNv12MaxFall != maxFall) {
     auto snapshot = std::make_shared<ProgramSnapshot>();
     snapshot->desc.name = "effect/yuv-nv12-gpu";
     snapshot->desc.authoring = EffectShaderAuthoring::Body;
@@ -1242,9 +1271,6 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
       body = luma + chroma + matrix;
     }
     if (hdr) {
-      const std::string paper = maxCll > 0
-                                        ? "clamp(float(" + std::to_string(maxCll) + ") * 0.1, 80.0, 400.0)"
-                                        : std::to_string(paperWhiteNits);
       if (hdrTransfer == EffectHdrTransfer::HLG) {
         body +=
             "      float a = 0.17883277; float b = 0.28466892; float cc = 0.55991073;\n"
@@ -1260,187 +1286,10 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
             "      vec3 linear = 10000.0 * pow(max(eotf - 0.8359375, vec3(0.0)) /"
             " (18.8515625 - 18.6875 * eotf), vec3(1.0 / 0.1593017578));\n";
       }
-      if (toneMapMode == EffectToneMapMode::Reinhard) {
-        body +=
-            "      linear = max(vec3("
-            " 1.6605 * linear.r - 0.5876 * linear.g - 0.0728 * linear.b,"
-            "-0.1246 * linear.r + 1.1329 * linear.g - 0.0083 * linear.b,"
-            "-0.0182 * linear.r - 0.1006 * linear.g + 1.1187 * linear.b), vec3(0.0));\n";
-      }
-      // The decoded YCbCr is BT.2020 while the readback is BT.709/sRGB. The primary difference is
-      // mostly visible as excess chroma on saturated produce; the BT.709 matrix below keeps the
-      // display RGB in the output gamut without clipping a channel into a flat primary.
-      if (targetFormat == EffectPixelFormat::RGBA16F) {
-        body += "      return vec4(linear / 10000.0, 1.0);\n";
-      } else {
-        body += std::string("      float hdrPaper = ") + paper + ";\n" +
-                "      float expo = " + std::to_string(exposure) + ";\n";
-        if (toneMapMode == EffectToneMapMode::Aces) {
-          // Filament ACESLegacyToneMapper, ported from filament/src/ToneMapper.cpp.
-          // The input is linear Rec.2020 in nits; 1000 nits maps to 1.0.
-          body += R"GLSL(
-      vec3 x = linear / 1000.0;
-      vec3 ap0 = vec3(
-        0.66258471 * x.r + 0.03252843 * x.g - 0.00846807 * x.b,
-        0.15566469 * x.r + 0.86521969 * x.g + 0.03477944 * x.b,
-        0.17705679 * x.r + 0.10132163 * x.g + 1.05303802 * x.b);
-      float ap0Min = min(ap0.r, min(ap0.g, ap0.b));
-      float ap0Max = max(ap0.r, max(ap0.g, ap0.b));
-      float ap0Sat = (max(ap0Max, 1e-5) - max(ap0Min, 1e-5)) / max(ap0Max, 1e-2);
-      float chroma = sqrt(max(ap0.b * (ap0.b - ap0.g) + ap0.g * (ap0.g - ap0.r) +
-                              ap0.r * (ap0.r - ap0.b), 0.0));
-      float ycIn = (ap0.b + ap0.g + ap0.r + 1.75 * chroma) / 3.0;
-      float shaperX = (ap0Sat - 0.4) / 0.2;
-      float shaperT = max(1.0 - abs(shaperX / 2.0), 0.0);
-      float shaperS = (1.0 + sign(shaperX) * (1.0 - shaperT * shaperT)) / 2.0;
-      float glow = 1.0;
-      if (ycIn <= 2.0 / 3.0 * 0.08) {
-        glow = 1.0 + 0.05 * shaperS;
-      } else if (ycIn < 2.0 * 0.08) {
-        glow = 1.0 + 0.05 * shaperS * (0.08 / ycIn - 0.5);
-      }
-      ap0 *= glow;
-      float hue = 0.0;
-      if (!(ap0.r == ap0.g && ap0.g == ap0.b)) {
-        hue = degrees(atan(sqrt(3.0) * (ap0.g - ap0.b),
-                           2.0 * ap0.r - ap0.g - ap0.b));
-        if (hue < 0.0) hue += 360.0;
-      }
-      float centeredHue = hue;
-      if (centeredHue < -180.0) centeredHue += 360.0;
-      else if (centeredHue > 180.0) centeredHue -= 360.0;
-      float hueWeight = smoothstep(0.0, 1.0, 1.0 - abs(2.0 * centeredHue / 135.0));
-      hueWeight *= hueWeight;
-      ap0.r += hueWeight * ap0Sat * (0.03 - ap0.r) * 0.18;
-      vec3 ap1 = clamp(vec3(
-        1.4514393161 * ap0.r - 0.0765537734 * ap0.g + 0.0083161484 * ap0.b,
-       -0.2365107469 * ap0.r + 1.1762296998 * ap0.g - 0.0060324498 * ap0.b,
-       -0.2149285693 * ap0.r - 0.0996759264 * ap0.g + 0.9977163014 * ap0.b),
-       vec3(0.0), vec3(65504.0));
-      float ap1Y0 = dot(ap1, vec3(0.272229, 0.674082, 0.0536895));
-      ap1 = mix(vec3(ap1Y0), ap1, 0.96);
-      ap1 *= 1.66666667 * expo;
-      vec3 p = (ap1 * (2.785085 * ap1 + 0.107772)) /
-               (ap1 * (2.936045 * ap1 + 0.887122) + 0.806889);
-      vec3 xyz = vec3(
-        0.6624541811 * p.r + 0.1340042065 * p.g + 0.1561876870 * p.b,
-        0.2722287168 * p.r + 0.6740817658 * p.g + 0.0536895174 * p.b,
-       -0.0055746495 * p.r + 0.0040607335 * p.g + 1.0103391003 * p.b);
-      vec3 xyy = vec3(xyz.x / max(dot(xyz, vec3(1.0)), 1e-5),
-                      xyz.y / max(dot(xyz, vec3(1.0)), 1e-5), xyz.y);
-      xyy.z = pow(clamp(xyy.z, 0.0, 65504.0), 0.9811);
-      xyz = vec3(xyy.x * xyy.z / max(xyy.y, 1e-5),
-                 xyy.z,
-                 (1.0 - xyy.x - xyy.y) * xyy.z / max(xyy.y, 1e-5));
-      p = vec3(
-        1.6410233797 * xyz.x - 0.3248032942 * xyz.y - 0.2364246952 * xyz.z,
-       -0.6636628587 * xyz.x + 1.6153315917 * xyz.y + 0.0167563477 * xyz.z,
-        0.0117218943 * xyz.x - 0.0082844420 * xyz.y + 0.9883948585 * xyz.z);
-      float pY = dot(p, vec3(0.272229, 0.674082, 0.0536895));
-      p = mix(vec3(pY), p, 0.93);
-      vec3 rec2020 = vec3(
-        1.05062929 * p.r + 0.01887964 * p.g + 0.00554793 * p.b,
-       -0.02568664 * p.r + 0.99050215 * p.g - 0.03467253 * p.b,
-       -0.01856494 * p.r - 0.00775636 * p.g + 0.95346172 * p.b);
-      vec3 out709 = max(vec3(
-        1.6605 * rec2020.r - 0.5876 * rec2020.g - 0.0728 * rec2020.b,
-       -0.1246 * rec2020.r + 1.1329 * rec2020.g - 0.0083 * rec2020.b,
-       -0.0182 * rec2020.r - 0.1006 * rec2020.g + 1.1187 * rec2020.b), vec3(0.0));
-      return vec4(clamp(pow(clamp(out709, 0.0, 1.0), vec3(1.0 / 2.2)) + 0.04, 0.0, 1.0), 1.0);
-)GLSL";
-        } else if (toneMapMode == EffectToneMapMode::Hable) {
-          // The Uncharted 2 curve, with its white point at 11.2 evaluated on the CPU: a function
-          // definition cannot be injected into a fragment body, and the constants are fixed.
-          body += "      vec3 x = linear * expo / hdrPaper * 2.0;\n"
-                  "      vec3 hx = (x * (0.15 * x + 0.05) + 0.004) /"
-                  " (x * (0.15 * x + 0.50) + 0.006) - 0.0666667;\n"
-                  "      return vec4(pow(clamp(hx / 0.7268, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        } else if (toneMapMode == EffectToneMapMode::PbrNeutral) {
-          // Filament's PBR-neutral peak compressor. It desaturates only the highlights that leave
-          // the display range instead of clipping a saturated BT.2020 primary to a flat colour.
-          body += "      vec3 x = linear * expo / hdrPaper;\n"
-                  "      float xMin = min(x.r, min(x.g, x.b));\n"
-                  "      float offset = xMin < 0.08 ? xMin - 6.25 * xMin * xMin : 0.04;\n"
-                  "      x -= offset;\n"
-                  "      float peak = max(x.r, max(x.g, x.b));\n"
-                  "      if (peak > 0.76) {\n"
-                  "        float d = 1.0 - 0.76;\n"
-                  "        float newPeak = 1.0 - d * d / (peak + d - 0.76);\n"
-                  "        x *= newPeak / peak;\n"
-                  "        float desat = 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0);\n"
-                  "        x = mix(x, vec3(newPeak), desat);\n"
-                  "      }\n"
-                  "      x = max(vec3("
-                  " 1.6605 * x.r - 0.5876 * x.g - 0.0728 * x.b,"
-                  "-0.1246 * x.r + 1.1329 * x.g - 0.0083 * x.b,"
-                  "-0.0182 * x.r - 0.1006 * x.g + 1.1187 * x.b), vec3(0.0));\n"
-                  "      return vec4(pow(clamp(x, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        } else if (toneMapMode == EffectToneMapMode::Gt7) {
-          // Filament GT7ToneMapper, ported from filament/src/ToneMapper.cpp. The constants are
-          // the SDR configuration: reference luminance 100 cd/m2, paper white 250 cd/m2.
-          body += R"GLSL(
-      const float gt7N = 0.1593017578125;
-      const float gt7M = 78.84375;
-      const float gt7C1 = 0.8359375;
-      const float gt7C2 = 18.8515625;
-      const float gt7C3 = 18.6875;
-      vec3 gt7Color = max(linear, vec3(0.0)) * expo * 0.7 / 100.0;
-      vec3 gt7Nits = gt7Color * 100.0;
-      vec3 gt7LmsIn = vec3(
-        (gt7Nits.r * 1688.0 + gt7Nits.g * 2146.0 + gt7Nits.b * 262.0) / 4096.0,
-        (gt7Nits.r * 683.0 + gt7Nits.g * 2951.0 + gt7Nits.b * 462.0) / 4096.0,
-        (gt7Nits.r * 99.0 + gt7Nits.g * 309.0 + gt7Nits.b * 3688.0) / 4096.0);
-      vec3 gt7LmsPow = pow(max(gt7LmsIn, vec3(0.0)) / 10000.0, vec3(gt7N));
-      vec3 gt7LmsPq = pow((gt7C1 + gt7C2 * gt7LmsPow) / (1.0 + gt7C3 * gt7LmsPow), vec3(gt7M));
-      vec3 gt7Ucs = vec3(
-        (2048.0 * gt7LmsPq.r + 2048.0 * gt7LmsPq.g) / 4096.0,
-        (6610.0 * gt7LmsPq.r - 13613.0 * gt7LmsPq.g + 7003.0 * gt7LmsPq.b) / 4096.0,
-        (17933.0 * gt7LmsPq.r - 17390.0 * gt7LmsPq.g - 543.0 * gt7LmsPq.b) / 4096.0);
-      vec3 gt7W = smoothstep(vec3(0.0), vec3(0.538), gt7Color);
-      vec3 gt7Toe = vec3(0.538) * pow(max(gt7Color, vec3(1e-6)) / 0.538, vec3(1.28));
-      vec3 gt7Shoulder = vec3(2.9633333) + vec3(-3.3733512) * exp(gt7Color * vec3(-0.53956835));
-      vec3 gt7Skew = mix(gt7Toe, gt7Color, gt7W);
-      gt7Skew = mix(gt7Skew, gt7Shoulder, step(vec3(1.11), gt7Color));
-      vec3 gt7SkewNits = gt7Skew * 100.0;
-      vec3 gt7SkewLmsIn = vec3(
-        (gt7SkewNits.r * 1688.0 + gt7SkewNits.g * 2146.0 + gt7SkewNits.b * 262.0) / 4096.0,
-        (gt7SkewNits.r * 683.0 + gt7SkewNits.g * 2951.0 + gt7SkewNits.b * 462.0) / 4096.0,
-        (gt7SkewNits.r * 99.0 + gt7SkewNits.g * 309.0 + gt7SkewNits.b * 3688.0) / 4096.0);
-      vec3 gt7SkewPow = pow(max(gt7SkewLmsIn, vec3(0.0)) / 10000.0, vec3(gt7N));
-      vec3 gt7SkewPq = pow((gt7C1 + gt7C2 * gt7SkewPow) / (1.0 + gt7C3 * gt7SkewPow), vec3(gt7M));
-      vec3 gt7SkewUcs = vec3(
-        (2048.0 * gt7SkewPq.r + 2048.0 * gt7SkewPq.g) / 4096.0,
-        (6610.0 * gt7SkewPq.r - 13613.0 * gt7SkewPq.g + 7003.0 * gt7SkewPq.b) / 4096.0,
-        (17933.0 * gt7SkewPq.r - 17390.0 * gt7SkewPq.g - 543.0 * gt7SkewPq.b) / 4096.0);
-      float gt7Chroma = 1.0 - smoothstep(0.98, 1.16, gt7Ucs.x / 0.60255915);
-      vec3 gt7Ic = vec3(gt7SkewUcs.x, gt7Ucs.y * gt7Chroma, gt7Ucs.z * gt7Chroma);
-      vec3 gt7LmsPqInv = vec3(
-        gt7Ic.r + 0.00860904 * gt7Ic.g + 0.11103 * gt7Ic.b,
-        gt7Ic.r - 0.00860904 * gt7Ic.g - 0.11103 * gt7Ic.b,
-        gt7Ic.r + 0.560031 * gt7Ic.g - 0.320627 * gt7Ic.b);
-      vec3 gt7LmsInv = pow(max(gt7LmsPqInv, vec3(0.0)), vec3(1.0 / gt7M));
-      vec3 gt7LinearLms = 10000.0 * pow(
-        max(gt7LmsInv - gt7C1, vec3(0.0)) / max(gt7C2 - gt7C3 * gt7LmsInv, vec3(1e-6)),
-        vec3(1.0 / gt7N));
-      vec3 gt7Scaled = vec3(
-        max(3.43661 * gt7LinearLms.r - 2.50645 * gt7LinearLms.g + 0.0698454 * gt7LinearLms.b, 0.0),
-        max(-0.79133 * gt7LinearLms.r + 1.9836 * gt7LinearLms.g - 0.192271 * gt7LinearLms.b, 0.0),
-        max(-0.0259499 * gt7LinearLms.r - 0.0989137 * gt7LinearLms.g + 1.12486 * gt7LinearLms.b, 0.0)) / 100.0;
-      vec3 gt7Out = 0.4 * min(mix(gt7Skew, gt7Scaled, 0.6), vec3(2.5));
-      vec3 gt7Rec709 = max(vec3(
-        1.6605 * gt7Out.r - 0.5876 * gt7Out.g - 0.0728 * gt7Out.b,
-       -0.1246 * gt7Out.r + 1.1329 * gt7Out.g - 0.0083 * gt7Out.b,
-       -0.0182 * gt7Out.r - 0.1006 * gt7Out.g + 1.1187 * gt7Out.b), vec3(0.0));
-      return vec4(pow(clamp(gt7Rec709, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
-)GLSL";
-        } else {
-          body += "      vec3 x = linear * expo;\n"
-                  "      float toneY = dot(x, vec3(0.2126, 0.7152, 0.0722));\n"
-                  "      float mappedY = toneY / (toneY + hdrPaper);\n"
-                  "      vec3 mapped = toneY > 1e-5 ? x * (mappedY / toneY) : x;\n"
-                  "      return vec4(pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        }
-      }
+      body += "      return vec4(effectToneMapSdr(linear, " +
+              std::to_string(static_cast<int>(resolvedMode)) + ", " +
+              std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
+
     } else {
       body += "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
     }
@@ -1456,9 +1305,9 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
     mNv12Hdr = hdr;
     mNv12HdrTransfer = hdrTransfer;
     mNv12Target = targetFormat;
-    mNv12ToneMap = toneMapMode;
+    mNv12ToneMap = resolvedMode;
     mNv12Exposure = exposure;
-    mNv12PaperWhite = paperWhiteNits;
+    mNv12PaperWhite = resolvedPaper;
     mNv12MaxCll = maxCll;
     mNv12MaxFall = maxFall;
   }
@@ -1532,9 +1381,11 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
     error = "the YUV conversion has no command buffer or planes";
     return false;
   }
+  const EffectToneMapMode resolvedMode = resolveToneMapMode(toneMapMode, hdrTransfer);
+  const float resolvedPaper = paperWhiteNits > 0.0f ? paperWhiteNits : defaultPaperWhiteNits(hdrTransfer);
   if (mYuvProgram == nullptr || mYuvBt709 != bt709 || mYuvFullRange != fullRange ||
       mYuvP010 != p010 || mYuvHdr != hdr || mYuvHdrTransfer != hdrTransfer ||
-      mYuvToneMap != toneMapMode || mYuvExposure != exposure || mYuvPaperWhite != paperWhiteNits) {
+      mYuvToneMap != resolvedMode || mYuvExposure != exposure || mYuvPaperWhite != resolvedPaper) {
     auto snapshot = std::make_shared<ProgramSnapshot>();
     snapshot->desc.name = "effect/yuv420-gpu";
     snapshot->desc.authoring = EffectShaderAuthoring::Body;
@@ -1546,9 +1397,15 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
     snapshot->parameters.push_back({ "hdrMaxFall", EffectValueType::Float, 4, 1 });
     std::string body;
     if (p010) {
-      body = "      float yy = (texture(uInput0, uv).r * 255.0 - 16.0) * 1.164;\n"
-             "      float uu = texture(uInput1, uv).r * 255.0 - 128.0;\n"
-             "      float vv = texture(uInput2, uv).r * 255.0 - 128.0;\n";
+      // The P010 planes are uploaded as R16_UNORM words, so the 10-bit code is recovered by
+      // multiplying the normalized sample by 1023 before the range expansion.
+      body = fullRange
+              ? "      float yy = texture(uInput0, uv).r;\n"
+                "      float uu = (texture(uInput1, uv).r * 1023.0 - 512.0) / 512.0;\n"
+                "      float vv = (texture(uInput2, uv).r * 1023.0 - 512.0) / 512.0;\n"
+              : "      float yy = (texture(uInput0, uv).r * 1023.0 - 64.0) / 876.0;\n"
+                "      float uu = (texture(uInput1, uv).r * 1023.0 - 512.0) / 896.0;\n"
+                "      float vv = (texture(uInput2, uv).r * 1023.0 - 512.0) / 896.0;\n";
     } else {
       body = std::string("      float yy = (texture(uInput0, uv).r * 255.0 - ") +
              (fullRange ? "0.0" : "16.0") + ") * " + (fullRange ? "1.0" : "1.164") + ";\n"
@@ -1556,11 +1413,16 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
              "      float vv = texture(uInput2, uv).r * 255.0 - 128.0;\n";
     }
     if (hdr) {
-      const std::string chromaDen = fullRange ? "255.0" : "224.0";
-      body += std::string("      vec3 yuv = clamp(vec3(yy / 255.0, ") +
-              "(texture(uInput1, uv).r * 255.0 - 128.0) / " + chromaDen + ", " +
-              "(texture(uInput2, uv).r * 255.0 - 128.0) / " + chromaDen + ")," +
-              " vec3(0.0, -0.5, -0.5), vec3(1.0, 0.5, 0.5));\n";
+      if (p010) {
+        body += "      vec3 yuv = clamp(vec3(yy, uu, vv), vec3(0.0, -0.5, -0.5),"
+                " vec3(1.0, 0.5, 0.5));\n";
+      } else {
+        const std::string chromaDen = fullRange ? "255.0" : "224.0";
+        body += std::string("      vec3 yuv = clamp(vec3(yy / 255.0, ") +
+                "(texture(uInput1, uv).r * 255.0 - 128.0) / " + chromaDen + ", " +
+                "(texture(uInput2, uv).r * 255.0 - 128.0) / " + chromaDen + ")," +
+                " vec3(0.0, -0.5, -0.5), vec3(1.0, 0.5, 0.5));\n";
+      }
       body += "      vec3 rgb = vec3(yuv.x + 1.4746 * yuv.z, yuv.x - 0.16455 * yuv.y - 0.57135 * yuv.z,"
               " yuv.x + 1.8814 * yuv.y);\n";
       if (hdrTransfer == EffectHdrTransfer::HLG) {
@@ -1583,36 +1445,11 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
       if (targetFormat == EffectPixelFormat::RGBA16F) {
         body += "      return vec4(linear / 10000.0, 1.0);\n";
       } else {
-        body += "      float hdrTarget = effectParams(0).x;\n"
-                "      float hdrAvg = effectParams(0).y;\n"
-                "      float paper = hdrTarget > 0.0 ? clamp(hdrTarget * 0.5, 80.0, 400.0) : " +
-                std::to_string(paperWhiteNits) + ";\n"
-                "      float hdrFrac = effectParams(0).z;\n"
-                "      float maxCll = effectParams(0).w;\n"
-                "      float maxFall = effectParams(1).x;\n"
-                "      float expo = " + std::to_string(exposure) +
-                " * (hdrAvg > 0.0 ? mix(1.0, 1.3, clamp(hdrAvg * 8.0, 0.0, 1.0)) : 1.0);\n"
-                "      expo *= mix(1.0, 0.9, clamp(maxFall / 1000.0, 0.0, 1.0));\n"
-                "      expo = mix(expo, expo * 1.1, clamp(hdrFrac * 20.0, 0.0, 1.0));\n"
-                "      paper *= mix(1.0, 1.2, clamp(maxCll / 1000.0, 0.0, 1.0));\n";
-        if (toneMapMode == EffectToneMapMode::Aces) {
-          body += "      vec3 x = linear * expo / paper;\n"
-                  "      vec3 num = x * (2.51 * x + 0.03);\n"
-                  "      vec3 den = x * (2.43 * x + 0.59) + 0.14;\n"
-                  "      return vec4(pow(clamp(num / den, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        } else if (toneMapMode == EffectToneMapMode::Hable) {
-          body += "      vec3 x = linear * expo / paper * 2.0;\n"
-                  "      vec3 hx = (x * (0.15 * x + 0.05) + 0.004) /"
-                  " (x * (0.15 * x + 0.50) + 0.006) - 0.0666667;\n"
-                  "      return vec4(pow(clamp(hx / 0.7268, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        } else {
-          body += "      vec3 x = linear * expo;\n"
-                  "      float toneY = dot(x, vec3(0.2126, 0.7152, 0.0722));\n"
-                  "      float mappedY = toneY / (toneY + paper);\n"
-                  "      vec3 mapped = toneY > 1e-5 ? x * (mappedY / toneY) : x;\n"
-                  "      return vec4(pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        }
-      }    } else if (p010) {
+        body += "      return vec4(effectToneMapSdr(linear, " +
+                std::to_string(static_cast<int>(resolvedMode)) + ", " +
+                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
+      }
+    } else if (p010) {
       body +=
           "      vec3 rgb = vec3(yy + 1.793 * vv, yy - 0.213 * uu - 0.533 * vv,"
           " yy + 2.112 * uu);\n"
@@ -1633,9 +1470,9 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
     mYuvP010 = p010;
     mYuvHdr = hdr;
     mYuvHdrTransfer = hdrTransfer;
-    mYuvToneMap = toneMapMode;
+    mYuvToneMap = resolvedMode;
     mYuvExposure = exposure;
-    mYuvPaperWhite = paperWhiteNits;
+    mYuvPaperWhite = resolvedPaper;
   }
   if (!mYuvTextures[0].valid() || mYuvWidth != width || mYuvHeight != height || mYuvPlaneP010 != p010) {
     for (backend::TextureHandle& texture : mYuvTextures) {
@@ -1747,6 +1584,8 @@ bool RenderCore::convertHardwareBufferYuv(backend::CommandBuffer* const commands
     error = "an imported YUV texture needs both its view and its sampler";
     return false;
   }
+  const EffectToneMapMode resolvedMode = resolveToneMapMode(toneMapMode, hdrTransfer);
+  const float resolvedPaper = paperWhiteNits > 0.0f ? paperWhiteNits : defaultPaperWhiteNits(hdrTransfer);
 
   backend::TextureHandle texture = importedTexture;
   backend::TextureViewHandle view = importedView;
@@ -1791,8 +1630,8 @@ bool RenderCore::convertHardwareBufferYuv(backend::CommandBuffer* const commands
   }
 
   if (mHardwareProgram == nullptr || mHardwareHdr != hdr || mHardwareTransfer != hdrTransfer ||
-      mHardwareToneMap != toneMapMode || mHardwareExposure != exposure ||
-      mHardwarePaperWhite != paperWhiteNits || mHardwareTarget != targetFormat) {
+      mHardwareToneMap != resolvedMode || mHardwareExposure != exposure ||
+      mHardwarePaperWhite != resolvedPaper || mHardwareTarget != targetFormat) {
     auto snapshot = std::make_shared<ProgramSnapshot>();
     snapshot->desc.name = "effect/hardware-yuv";
     snapshot->desc.authoring = EffectShaderAuthoring::Body;
@@ -1820,33 +1659,9 @@ bool RenderCore::convertHardwareBufferYuv(backend::CommandBuffer* const commands
       if (targetFormat == EffectPixelFormat::RGBA16F) {
         body += "      return vec4(linear / 10000.0, 1.0);\n";
       } else {
-        body += "      float hdrTarget = effectParams(0).x;\n"
-                "      float hdrAvg = effectParams(0).y;\n"
-                "      float paper = hdrTarget > 0.0 ? clamp(hdrTarget * 0.5, 80.0, 400.0) : " +
-                std::to_string(paperWhiteNits) + ";\n"
-                "      float maxCll = effectParams(0).w;\n"
-                "      float maxFall = effectParams(1).x;\n"
-                "      float expo = " + std::to_string(exposure) +
-                " * (hdrAvg > 0.0 ? mix(1.0, 1.3, clamp(hdrAvg * 8.0, 0.0, 1.0)) : 1.0);\n"
-                "      expo *= mix(1.0, 0.9, clamp(maxFall / 1000.0, 0.0, 1.0));\n"
-                "      paper *= mix(1.0, 1.2, clamp(maxCll / 1000.0, 0.0, 1.0));\n";
-        if (toneMapMode == EffectToneMapMode::Aces) {
-          body += "      vec3 x = linear * expo / paper;\n"
-                  "      vec3 num = x * (2.51 * x + 0.03);\n"
-                  "      vec3 den = x * (2.43 * x + 0.59) + 0.14;\n"
-                  "      return vec4(pow(clamp(num / den, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        } else if (toneMapMode == EffectToneMapMode::Hable) {
-          body += "      vec3 x = linear * expo / paper * 2.0;\n"
-                  "      vec3 hx = (x * (0.15 * x + 0.05) + 0.004) /"
-                  " (x * (0.15 * x + 0.50) + 0.006) - 0.0666667;\n"
-                  "      return vec4(pow(clamp(hx / 0.7268, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        } else {
-          body += "      vec3 x = linear * expo;\n"
-                  "      float toneY = dot(x, vec3(0.2126, 0.7152, 0.0722));\n"
-                  "      float mappedY = toneY / (toneY + paper);\n"
-                  "      vec3 mapped = toneY > 1e-5 ? x * (mappedY / toneY) : x;\n"
-                  "      return vec4(pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);\n";
-        }
+        body += "      return vec4(effectToneMapSdr(linear, " +
+                std::to_string(static_cast<int>(resolvedMode)) + ", " +
+                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
       }
     } else {
       body += "      return vec4(rgb, 1.0);\n";
@@ -1861,9 +1676,9 @@ bool RenderCore::convertHardwareBufferYuv(backend::CommandBuffer* const commands
     }
     mHardwareHdr = hdr;
     mHardwareTransfer = hdrTransfer;
-    mHardwareToneMap = toneMapMode;
+    mHardwareToneMap = resolvedMode;
     mHardwareExposure = exposure;
-    mHardwarePaperWhite = paperWhiteNits;
+    mHardwarePaperWhite = resolvedPaper;
     mHardwareTarget = targetFormat;
   }
 

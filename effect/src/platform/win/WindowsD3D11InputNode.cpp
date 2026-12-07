@@ -88,9 +88,9 @@ struct WindowsD3D11InputNode::State {
   bool repeat = true;
   RenderTime timestamp;
   bool hasTimestamp = false;
-  EffectToneMapMode toneMapMode = EffectToneMapMode::Gt7;
+  EffectToneMapMode toneMapMode = EffectToneMapMode::Auto;
   float exposure = 1.0f;
-  float paperWhiteNits = 250.0f;
+  float paperWhiteNits = 0.0f;
   bool lastP010 = false;
   bool lastFullRange = false;
   bool lastBt2020 = false;
@@ -159,9 +159,9 @@ public:
     EffectHdrTransfer hdrTransfer = EffectHdrTransfer::PQ;
     uint32_t maxCll = 0;
     uint32_t maxFall = 0;
-    EffectToneMapMode toneMapMode = EffectToneMapMode::Gt7;
+    EffectToneMapMode toneMapMode = EffectToneMapMode::Auto;
     float exposure = 1.0f;
-    float paperWhiteNits = 250.0f;
+    float paperWhiteNits = 0.0f;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
       toneMapMode = mState->toneMapMode;

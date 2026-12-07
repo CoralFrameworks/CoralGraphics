@@ -125,7 +125,12 @@ public:
   /** GPU output format: RGBA8 (default) or RGBA16F for linear HDR data. */
   void setGpuOutputFormat(EffectPixelFormat format);
 
-  /** SDR tone-map controls used when an HDR input targets RGBA8. */
+  /**
+   * SDR tone-map controls used when an HDR input targets RGBA8.
+   *
+   * `Auto` selects the operator from the frame's transfer function. A non-positive
+   * `paperWhiteNits` keeps the transfer's default SDR target.
+   */
   void setHdrToneMap(EffectToneMapMode mode, float exposure, float paperWhiteNits);
 
   [[nodiscard]] uint32_t width() const noexcept;
