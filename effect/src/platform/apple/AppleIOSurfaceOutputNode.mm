@@ -30,6 +30,7 @@
 #include "effect/EffectRenderCore.h"
 
 #include <atomic>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -37,21 +38,29 @@
 namespace coral {
 
 struct AppleIOSurfaceOutputNode::State {
-  State(IOSurfaceRef destination, const uint32_t w, const uint32_t h, const EffectPixelFormat f)
-          : surface(destination), width(w), height(h), format(f) {
-    if (surface != nullptr) CFRetain(surface);
+  State(std::vector<IOSurfaceRef> destinations, const uint32_t w, const uint32_t h,
+          const EffectPixelFormat f, FrameRenderedCallback rendered)
+          : surfaces(std::move(destinations)), width(w), height(h), format(f),
+            onFrameRendered(std::move(rendered)) {
+    for (IOSurfaceRef& surface: surfaces) {
+      if (surface != nullptr) CFRetain(surface);
+    }
   }
 
   ~State() {
-    if (surface != nullptr) CFRelease(surface);
+    for (IOSurfaceRef surface: surfaces) {
+      if (surface != nullptr) CFRelease(surface);
+    }
   }
 
   mutable std::mutex mutex;
-  IOSurfaceRef surface = nullptr;
+  std::vector<IOSurfaceRef> surfaces;
+  std::atomic<uint32_t> current { 0 };
   uint32_t width = 0;
   uint32_t height = 0;
   EffectPixelFormat format = EffectPixelFormat::BGRA8;
   EffectOutputConfig config;
+  FrameRenderedCallback onFrameRendered;
   std::atomic_bool zeroCopy { false };
   std::atomic_bool presentFailed { false };
   std::atomic<uint64_t> frameCount { 0 };
@@ -98,7 +107,11 @@ public:
 
   [[nodiscard]] bool isReady() const noexcept override {
     const std::lock_guard<std::mutex> lock(mState->mutex);
-    return mState->surface != nullptr;
+    if (mState->surfaces.empty()) return false;
+    for (IOSurfaceRef surface: mState->surfaces) {
+      if (surface == nullptr) return false;
+    }
+    return true;
   }
 
   bool targetSize(const uint32_t sourceWidth, const uint32_t sourceHeight, uint32_t& width,
@@ -140,68 +153,92 @@ public:
       error = "the IOSurface output has no device";
       return false;
     }
-    if (mDevice == device && mImported.valid()) return true;
 
+    std::vector<IOSurfaceRef> surfaces;
     uint32_t width = 0;
     uint32_t height = 0;
     EffectPixelFormat format = EffectPixelFormat::BGRA8;
-    IOSurfaceRef surface = nullptr;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
+      surfaces = mState->surfaces;
       width = mState->width;
       height = mState->height;
       format = mState->format;
-      surface = mState->surface;
     }
-    if (surface == nullptr || width == 0 || height == 0) {
+    if (surfaces.empty() || width == 0 || height == 0) {
       error = "the IOSurface output has no destination surface";
       return false;
     }
 
+    bool alreadyPrepared = mDevice == device && mImported.size() == surfaces.size();
+    if (alreadyPrepared) {
+      for (const backend::TextureHandle& handle: mImported) {
+        if (!handle.valid()) {
+          alreadyPrepared = false;
+          break;
+        }
+      }
+    }
+    if (alreadyPrepared) return true;
+
+    releaseResources();
     mDevice = device;
+    mImported.assign(surfaces.size(), backend::TextureHandle::invalid());
+    mBridges.assign(surfaces.size(), nullptr);
+
     const backend::Backend deviceBackend = device->getInfo().backend;
     if (deviceBackend == backend::Backend::Metal) {
       if (!device->supportsNativeTextureImport(backend::NativeTextureKind::IOSurface)) {
         error = "this Metal device cannot import an IOSurface";
+        releaseResources();
         return false;
       }
-      backend::NativeTextureDescriptor descriptor;
-      descriptor.kind = backend::NativeTextureKind::IOSurface;
-      descriptor.platformHandle = surface;
-      descriptor.width = width;
-      descriptor.height = height;
-      descriptor.format = toBackendFormat(format);
-      descriptor.writeback = true;
-      descriptor.plane = 0;
-      if (!backend::isSuccess(device->importNativeTexture(descriptor, &mImported)) || !mImported.valid()) {
-        mImported = backend::TextureHandle::invalid();
-        error = "the IOSurface could not be imported as a writeback texture";
-        return false;
+      for (size_t index = 0; index < surfaces.size(); ++index) {
+        backend::NativeTextureDescriptor descriptor;
+        descriptor.kind = backend::NativeTextureKind::IOSurface;
+        descriptor.platformHandle = surfaces[index];
+        descriptor.width = width;
+        descriptor.height = height;
+        descriptor.format = toBackendFormat(format);
+        descriptor.writeback = true;
+        descriptor.plane = 0;
+        if (!backend::isSuccess(device->importNativeTexture(descriptor, &mImported[index])) ||
+            !mImported[index].valid()) {
+          error = "an IOSurface ring slot could not be imported as a writeback texture";
+          releaseResources();
+          return false;
+        }
       }
       mZeroCopy = true;
     } else if (deviceBackend == backend::Backend::OpenGL) {
-      std::string bridgeError;
-      mBridge = detail::AppleGLIOSurfaceBridge::create(surface, width, height, format, true, bridgeError);
-      if (mBridge == nullptr) {
-        error = bridgeError;
-        return false;
+      mZeroCopy = true;
+      for (size_t index = 0; index < surfaces.size(); ++index) {
+        std::string bridgeError;
+        mBridges[index] = detail::AppleGLIOSurfaceBridge::create(
+                surfaces[index], width, height, format, true, bridgeError);
+        if (mBridges[index] == nullptr) {
+          error = bridgeError;
+          releaseResources();
+          return false;
+        }
+        backend::NativeTextureDescriptor descriptor;
+        descriptor.kind = backend::NativeTextureKind::OpenGlTexture;
+        descriptor.glTexture = mBridges[index]->texture();
+        descriptor.glTarget = 0x0DE1; // GL_TEXTURE_2D; the bridge exposes a 2D name to the engine
+        descriptor.width = width;
+        descriptor.height = height;
+        descriptor.format = toBackendFormat(format);
+        if (!backend::isSuccess(device->importNativeTexture(descriptor, &mImported[index])) ||
+            !mImported[index].valid()) {
+          error = "an OpenGL IOSurface ring slot could not be imported";
+          releaseResources();
+          return false;
+        }
+        mZeroCopy = mZeroCopy && mBridges[index]->isZeroCopy();
       }
-      backend::NativeTextureDescriptor descriptor;
-      descriptor.kind = backend::NativeTextureKind::OpenGlTexture;
-      descriptor.glTexture = mBridge->texture();
-      descriptor.glTarget = 0x0DE1; // GL_TEXTURE_2D; the bridge exposes a 2D name to the engine
-      descriptor.width = width;
-      descriptor.height = height;
-      descriptor.format = toBackendFormat(format);
-      if (!backend::isSuccess(device->importNativeTexture(descriptor, &mImported)) || !mImported.valid()) {
-        mImported = backend::TextureHandle::invalid();
-        mBridge.reset();
-        error = "the OpenGL IOSurface texture could not be imported";
-        return false;
-      }
-      mZeroCopy = mBridge->isZeroCopy();
     } else {
       error = "the IOSurface output supports Metal and OpenGL only";
+      releaseResources();
       return false;
     }
     mState->zeroCopy.store(mZeroCopy, std::memory_order_relaxed);
@@ -209,8 +246,16 @@ public:
   }
 
   bool consume(detail::FrameContext& context, const detail::FrameView& view, std::string& error) override {
-    if (!mImported.valid() || context.commands == nullptr) {
+    if (context.commands == nullptr || mImported.empty()) {
       error = "the IOSurface output is not prepared";
+      return false;
+    }
+    const uint32_t index = mState->current.load(std::memory_order_acquire) % mImported.size();
+    // Keep the slot with the frame, not with the runtime's latest state: the engine may have more
+    // than one submission in flight, and afterSubmit() must publish the slot that consume() wrote.
+    mPendingFrames.push_back(PendingFrame{ index, 0 });
+    if (!mImported[index].valid()) {
+      error = "the current IOSurface ring slot is not prepared";
       return false;
     }
     uint32_t width = 0;
@@ -236,57 +281,84 @@ public:
     region.mipLevel = 0;
     region.baseArrayLayer = 0;
     region.arrayLayerCount = 1;
-    if (!backend::isSuccess(context.commands->copyTextureToTexture(view.texture, mImported, region))) {
+    if (!backend::isSuccess(context.commands->copyTextureToTexture(view.texture, mImported[index], region))) {
       mState->presentFailed.store(true, std::memory_order_release);
       error = "the final frame could not be copied into the IOSurface";
       return false;
     }
-    mCopied = true;
+    mPendingFrames.back().timestampUs = view.timestamp.isValid()
+            ? view.timestamp.toTicks(1'000'000) : 0;
+    mState->current.store((index + 1) % mImported.size(), std::memory_order_release);
     return true;
   }
 
   void afterSubmit(const std::shared_ptr<detail::GpuSubmission>& submission) override {
     (void) submission;
-    if (!mCopied) return;
-    mCopied = false;
+    if (mPendingFrames.empty()) return;
+    const PendingFrame pending = mPendingFrames.front();
+    mPendingFrames.pop_front();
+    const uint32_t index = pending.slot;
     // Metal already wrote the surface from the frame's command buffer. OpenGL's macOS normalisation target
     // needs the post-submission blit; iOS only needs the Core Video cache flush.
     if (mDevice != nullptr && mDevice->getInfo().backend == backend::Backend::OpenGL) {
       std::string error;
-      if (mBridge == nullptr || !mBridge->present(error)) {
+      if (index >= mBridges.size() || mBridges[index] == nullptr ||
+          !mBridges[index]->present(error)) {
         mState->presentFailed.store(true, std::memory_order_release);
         return;
       }
     }
+    AppleIOSurfaceOutputNode::FrameRenderedCallback callback;
+    IOSurfaceRef surface = nullptr;
+    {
+      const std::lock_guard<std::mutex> lock(mState->mutex);
+      callback = mState->onFrameRendered;
+      if (index < mState->surfaces.size()) surface = mState->surfaces[index];
+    }
+    if (callback != nullptr) callback(index, surface, pending.timestampUs);
     mState->presentFailed.store(false, std::memory_order_release);
     mState->frameCount.fetch_add(1, std::memory_order_relaxed);
   }
 
-  void afterAbort() override { mCopied = false; }
+  void afterAbort() override {
+    mPendingFrames.clear();
+  }
 
   void releaseResources() override {
-    if (mDevice != nullptr && mImported.valid()) mDevice->destroyTexture(mImported);
-    mImported = backend::TextureHandle::invalid();
-    mBridge.reset();
+    if (mDevice != nullptr) {
+      for (backend::TextureHandle& handle: mImported) {
+        if (handle.valid()) mDevice->destroyTexture(handle);
+        handle = backend::TextureHandle::invalid();
+      }
+    }
+    mImported.clear();
+    mBridges.clear();
+    mPendingFrames.clear();
     mDevice = nullptr;
-    mCopied = false;
     mZeroCopy = false;
   }
 
 private:
   std::shared_ptr<AppleIOSurfaceOutputNode::State> mState;
   backend::Device* mDevice = nullptr;
-  backend::TextureHandle mImported = backend::TextureHandle::invalid();
-  std::shared_ptr<detail::AppleGLIOSurfaceBridge> mBridge;
-  bool mCopied = false;
+  struct PendingFrame {
+    uint32_t slot = 0;
+    int64_t timestampUs = 0;
+  };
+  std::vector<backend::TextureHandle> mImported;
+  std::vector<std::shared_ptr<detail::AppleGLIOSurfaceBridge>> mBridges;
+  std::deque<PendingFrame> mPendingFrames;
   bool mZeroCopy = false;
 };
 
 } // namespace anonymous
 
-AppleIOSurfaceOutputNode::AppleIOSurfaceOutputNode(IOSurfaceRef const surface, const uint32_t width,
-                                                   const uint32_t height, const EffectPixelFormat format)
-        : EffectOutputNode(), mState(std::make_shared<State>(surface, width, height, format)) {
+AppleIOSurfaceOutputNode::AppleIOSurfaceOutputNode(std::vector<IOSurfaceRef> surfaces,
+        const uint32_t width, const uint32_t height, const EffectPixelFormat format,
+        FrameRenderedCallback onFrame)
+        : EffectOutputNode(),
+          mState(std::make_shared<State>(std::move(surfaces), width, height, format,
+                  std::move(onFrame))) {
   setOutputRuntime(std::make_shared<AppleIOSurfaceOutputRuntime>(mState));
 }
 
@@ -296,20 +368,34 @@ std::shared_ptr<AppleIOSurfaceOutputNode> AppleIOSurfaceOutputNode::create(IOSur
                                                                            const uint32_t width,
                                                                            const uint32_t height,
                                                                            const EffectPixelFormat format) {
-  if (surface == nullptr || !isSupportedFormat(format) || isBiPlanarYuvSurface(surface)) return nullptr;
-  const uint32_t resolvedWidth = width != 0 ? width : surfaceDimension(surface, true);
-  const uint32_t resolvedHeight = height != 0 ? height : surfaceDimension(surface, false);
+  return createRing({ surface }, width, height, format);
+}
+
+std::shared_ptr<AppleIOSurfaceOutputNode> AppleIOSurfaceOutputNode::createRing(
+        std::vector<IOSurfaceRef> surfaces, const uint32_t width, const uint32_t height,
+        const EffectPixelFormat format, FrameRenderedCallback onFrame) {
+  if (surfaces.empty() || !isSupportedFormat(format)) return nullptr;
+  const uint32_t resolvedWidth = width != 0 ? width : surfaceDimension(surfaces.front(), true);
+  const uint32_t resolvedHeight = height != 0 ? height : surfaceDimension(surfaces.front(), false);
   if (resolvedWidth == 0 || resolvedHeight == 0) return nullptr;
-  if (surfaceDimension(surface, true) != resolvedWidth || surfaceDimension(surface, false) != resolvedHeight) {
-    return nullptr;
+  for (IOSurfaceRef surface: surfaces) {
+    if (surface == nullptr || isBiPlanarYuvSurface(surface)) return nullptr;
+    if (surfaceDimension(surface, true) != resolvedWidth ||
+        surfaceDimension(surface, false) != resolvedHeight) {
+      return nullptr;
+    }
   }
-  return std::shared_ptr<AppleIOSurfaceOutputNode>(
-          new AppleIOSurfaceOutputNode(surface, resolvedWidth, resolvedHeight, format));
+  return std::shared_ptr<AppleIOSurfaceOutputNode>(new AppleIOSurfaceOutputNode(
+          std::move(surfaces), resolvedWidth, resolvedHeight, format, std::move(onFrame)));
 }
 
 bool AppleIOSurfaceOutputNode::isReady() const noexcept {
   const std::lock_guard<std::mutex> lock(mState->mutex);
-  return mState->surface != nullptr;
+  if (mState->surfaces.empty()) return false;
+  for (IOSurfaceRef surface: mState->surfaces) {
+    if (surface == nullptr) return false;
+  }
+  return true;
 }
 
 EffectResult AppleIOSurfaceOutputNode::configure(const EffectOutputConfig& config) {
@@ -330,7 +416,14 @@ EffectResult AppleIOSurfaceOutputNode::configure(const EffectOutputConfig& confi
 
 IOSurfaceRef AppleIOSurfaceOutputNode::surface() const noexcept {
   const std::lock_guard<std::mutex> lock(mState->mutex);
-  return mState->surface;
+  if (mState->surfaces.empty()) return nullptr;
+  return mState->surfaces[mState->current.load(std::memory_order_acquire) %
+          mState->surfaces.size()];
+}
+
+uint32_t AppleIOSurfaceOutputNode::slotCount() const noexcept {
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  return static_cast<uint32_t>(mState->surfaces.size());
 }
 
 uint32_t AppleIOSurfaceOutputNode::width() const noexcept {

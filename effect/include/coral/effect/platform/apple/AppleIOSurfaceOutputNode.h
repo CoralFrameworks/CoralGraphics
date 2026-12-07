@@ -23,7 +23,9 @@
 #include <IOSurface/IOSurfaceRef.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <vector>
 
 namespace coral {
 
@@ -64,11 +66,22 @@ namespace coral {
  * GPU wait on that backend only); iOS OpenGL writes the Core Video texture directly in the submission.
  * `frameCount()` counts the frames the node copied.
  *
- * The node retains the surface and never presents it to a window; it is the recording/export path, not
- * a preview path. Presentation to a `CAMetalLayer`/window is a different output node.
+ * The node retains the surface and does not present it to a window itself. A single-surface output is
+ * the recording/export path; the ring form takes a `FrameRenderedCallback` so a preview host can
+ * publish each completed slot without copying it. Presentation to a `CAMetalLayer`/window is a
+ * different output node.
  */
 class AppleIOSurfaceOutputNode final : public EffectOutputNode {
 public:
+  /**
+   * Runs after a ring slot's GPU submission completed.
+   *
+   * @param slot The ring slot that was written.
+   * @param surface The same slot's IOSurface.
+   * @param positionUs The source presentation timestamp carried through the graph, in microseconds.
+   */
+  using FrameRenderedCallback = std::function<void(
+          uint32_t slot, IOSurfaceRef surface, int64_t positionUs)>;
   /**
    * Creates an output for @p surface.
    *
@@ -80,6 +93,19 @@ public:
   static std::shared_ptr<AppleIOSurfaceOutputNode> create(IOSurfaceRef surface, uint32_t width = 0,
                                                            uint32_t height = 0,
                                                            EffectPixelFormat format = EffectPixelFormat::BGRA8);
+
+  /**
+   * Creates an output that rotates through @p surfaces, one slot per rendered frame.
+   *
+   * <p>The node imports every slot once, writes the frame into the current slot, and invokes
+   * @p onFrame after that slot's GPU work completed. A caller that owns a `FrameTexture` passes its
+   * producer surfaces here and calls `publishProduced(slot)` from the callback: the graph then writes
+   * directly into the slot the view samples, with no second full-frame copy. All surfaces must have
+   * the same size and single-plane format.
+   */
+  static std::shared_ptr<AppleIOSurfaceOutputNode> createRing(
+          std::vector<IOSurfaceRef> surfaces, uint32_t width, uint32_t height,
+          EffectPixelFormat format, FrameRenderedCallback onFrame = {});
 
   ~AppleIOSurfaceOutputNode() override;
 
@@ -102,6 +128,9 @@ public:
   [[nodiscard]] uint32_t width() const noexcept;
   [[nodiscard]] uint32_t height() const noexcept;
 
+  /** Number of ring slots; one for a single-surface output. */
+  [[nodiscard]] uint32_t slotCount() const noexcept;
+
   /** @return true when the frame was written into the surface's own storage, with no intermediate copy. */
   [[nodiscard]] bool isZeroCopy() const noexcept;
 
@@ -115,7 +144,8 @@ public:
   struct State;
 
 private:
-  AppleIOSurfaceOutputNode(IOSurfaceRef surface, uint32_t width, uint32_t height, EffectPixelFormat format);
+  AppleIOSurfaceOutputNode(std::vector<IOSurfaceRef> surfaces, uint32_t width, uint32_t height,
+          EffectPixelFormat format, FrameRenderedCallback onFrame);
 
   std::shared_ptr<State> mState;
 };
