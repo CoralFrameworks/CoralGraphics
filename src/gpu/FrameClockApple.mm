@@ -148,6 +148,14 @@ public:
     return info;
   }
 
+  bool sampleVsync(int64_t& vsyncTimeNs, int64_t& vsyncDurationNs) const override {
+    const std::lock_guard<std::mutex> lock(mMutex);
+    if (mTicks < 2 || mVsyncDurationNs <= 0) return false;
+    vsyncTimeNs = mVsyncTimeNs;
+    vsyncDurationNs = mVsyncDurationNs;
+    return true;
+  }
+
   /** A display link is a timer, not an event that has to be re-armed after a commit. */
   [[nodiscard]] bool isEventDriven() const noexcept override { return false; }
 
@@ -170,6 +178,20 @@ public:
 
     {
       const std::lock_guard<std::mutex> lock(mMutex);
+      // `link.timestamp` is the VSync that produced this callback in CoreAnimation's monotonic
+      // time base. Convert it to the steady-clock base used by SystemClock: sample the steady clock
+      // and CoreAnimation's clock together, then subtract the time elapsed since the tick. This
+      // keeps the video release scheduler independent of the two clocks' epochs.
+      const CFTimeInterval mediaNow = CACurrentMediaTime();
+      const CFTimeInterval vsyncMedia = link.timestamp > 0.0
+              ? link.timestamp
+              : mediaNow - duration;
+      const auto steadyNow = std::chrono::steady_clock::now();
+      const int64_t steadyNowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+              steadyNow.time_since_epoch()).count();
+      mVsyncTimeNs = steadyNowNs -
+              static_cast<int64_t>(std::llround((mediaNow - vsyncMedia) * 1'000'000'000.0));
+      mVsyncDurationNs = static_cast<int64_t>(std::llround(duration * 1'000'000'000.0));
       if (mLastTick.time_since_epoch().count() != 0) {
         const double delta = std::chrono::duration<double>(now - mLastTick).count();
         if (delta > 0.001 && delta < 0.25) {
@@ -266,6 +288,8 @@ private:
   bool mVariable = false;
   bool mStopped = false;
   uint64_t mTicks = 0;
+  int64_t mVsyncTimeNs = 0;
+  int64_t mVsyncDurationNs = 0;
   CFRunLoopRef mRunLoop = nullptr;
 
   std::mutex mReadyMutex;

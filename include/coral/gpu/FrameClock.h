@@ -171,6 +171,18 @@ class VBlankSource {
   [[nodiscard]] virtual RefreshInfo refresh() const = 0;
 
   /**
+   * Samples the last observed VSync and the display's refresh interval.
+   *
+   * <p>The time is in the same monotonic time base as `SystemClock::CurrentTimeNanos()`, which is
+   * what a video frame-release scheduler needs to align a release with a refresh. A source that
+   * cannot report an absolute VSync time keeps the default `false`; callers then fall back to the
+   * present-driven estimate.
+   */
+  virtual bool sampleVsync(int64_t& /*vsyncTimeNs*/, int64_t& /*vsyncDurationNs*/) const {
+    return false;
+  }
+
+  /**
    * Tells an event-driven source that a frame reached the surface.
    *
    * Wayland's `wl_surface.frame` callback only fires after a commit, so the source cannot arm its
