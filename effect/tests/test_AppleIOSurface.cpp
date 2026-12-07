@@ -336,6 +336,68 @@ TEST_P(AppleIOSurfaceBackendTest, RepeatedFramesKeepSamplingTheSameSurface) {
   engine->stop();
 }
 
+TEST_P(AppleIOSurfaceBackendTest, RepeatedFramesKeepTheProducerTokenAlive) {
+  const auto source = TestSurface::create(kSize, kSize);
+  ASSERT_NE(source, nullptr) << "IOSurfaceCreate failed";
+  source->fill(0, 255, 0, 255);
+
+  const auto engine = EffectEngine::create(config(GetParam()));
+  ASSERT_NE(engine, nullptr);
+
+  const auto input = AppleIOSurfaceInputNode::create(kSize, kSize, EffectPixelFormat::BGRA8);
+  ASSERT_NE(input, nullptr);
+
+  const auto pass = engine->createEffectNode("pass");
+  ASSERT_NE(pass, nullptr);
+  ASSERT_EQ(EffectResult::Success, pass->setShader(passthroughShader()));
+  const auto output = coral::ReadbackOutputNode::create();
+  ASSERT_NE(output, nullptr);
+
+  ASSERT_EQ(EffectResult::Success, engine->attach(input));
+  ASSERT_EQ(EffectResult::Success, engine->attach(output));
+  ASSERT_EQ(EffectResult::Success, engine->connect(input, pass));
+  ASSERT_EQ(EffectResult::Success, engine->connect(pass, output));
+  ASSERT_EQ(EffectResult::Success, engine->setOutput(output));
+
+  startOrSkip(engine);
+
+  // The token is the producer's promise that the buffer behind the surface stays valid. The graph
+  // renders at the display cadence and keeps sampling this image after the submission, so the token
+  // must survive `afterSubmit()` until a new frame replaces the image; dropping it there lets the
+  // decoder recycle the pixel buffer and overwrite the picture with a much later frame.
+  auto token = std::make_shared<int>(1);
+  std::weak_ptr<int> tokenLifetime = token;
+  coral::PixelBufferView view;
+  view.width = kSize;
+  view.height = kSize;
+  view.format = EffectPixelFormat::BGRA8;
+  view.storage = coral::PixelBufferStorageKind::IOSurface;
+  view.nativeKind = coral::NativeHandleKind::IOSurface;
+  view.nativeHandle = source->surface();
+  view.timestamp = RenderTime::fromTicks(0, 60);
+  view.lifetime = std::move(token);
+  ASSERT_EQ(EffectResult::Success, input->submit(view));
+  // Drop the caller's copy: from here on the input node is the only thing that can keep the
+  // producer's buffer alive, which is what `produce` and `afterSubmit` have to guarantee.
+  view.lifetime.reset();
+
+  const auto renderOneFrame = [&](const char* when) {
+    ASSERT_EQ(EffectResult::Success, engine->execute()) << engine->diagnostics();
+    coral::EffectFrame metadata;
+    std::vector<uint8_t> pixels;
+    ASSERT_TRUE(output->waitForFrame(&metadata, &pixels)) << engine->diagnostics();
+    EXPECT_FALSE(tokenLifetime.expired()) << when;
+  };
+  renderOneFrame("after the first submission");
+
+  // The queue is empty on these ticks, which is the repeated-surface path a display-paced graph
+  // takes between two source frames.
+  renderOneFrame("after the first repeated frame");
+  renderOneFrame("after the second repeated frame");
+
+  engine->stop();
+}
+
 TEST_P(AppleIOSurfaceBackendTest, OutputWritesTheConsumerSurface) {
   const auto destination = TestSurface::create(kSize, kSize);
   ASSERT_NE(destination, nullptr) << "IOSurfaceCreate failed";

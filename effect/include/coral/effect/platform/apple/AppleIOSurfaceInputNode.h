@@ -63,7 +63,10 @@ namespace coral {
  *
  * The node **retains** the surface for as long as it may still sample it (the input queue and the last
  * produced frame), so the caller may release its own reference immediately after `submit`. It never
- * writes to the surface.
+ * writes to the surface. When the surface comes from a pool that reuses its memory (VideoToolbox's
+ * `CVPixelBuffer` pool, for example), retaining the `IOSurface` keeps the memory mapped but does not
+ * keep the buffer out of that pool; pass the buffer's own reference as `lifetime` so the node can hold
+ * it for as long as the image may be sampled.
  *
  * An IOSurface has no fence. The producer must not overwrite the pixels of a surface the engine is
  * still reading: `submit` accepts one surface per frame, and the engine's frame serialisation protects
@@ -111,8 +114,11 @@ public:
   /**
    * Publishes one surface and its presentation time as one atomic update.
    *
-   * @param lifetime optional producer token held until the submission that sampled this frame
-   *                 completed. A decoder that recycles surfaces uses it to know when one is free.
+   * @param lifetime optional producer token for the buffer behind @p surface. It is held until a
+   *                 later frame replaces this image and the submission that last sampled it has
+   *                 completed: the engine may render at the display cadence, so it keeps sampling
+   *                 this image after this frame's own submission. A decoder that recycles buffers
+   *                 uses the token to know when one is free.
    */
   EffectResult submit(IOSurfaceRef surface, uint32_t width, uint32_t height, EffectPixelFormat format,
                       RenderTime timestamp, std::shared_ptr<void> lifetime = nullptr);

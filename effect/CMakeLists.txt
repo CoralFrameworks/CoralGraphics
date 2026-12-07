@@ -358,8 +358,11 @@ if (CORAL_BUILD_TESTS)
   # platform target. They are host-only: the suite runs on macOS, and the Apple nodes compile for the iOS
   # cross build without the test binary there.
   if (APPLE AND TARGET effect_apple)
+    # The bridge in `AppleIOSurfaceGL.mm` calls CGL and desktop GL directly; `effect_apple` is an object
+    # library, so its OWN OpenGL use does not reach the executable's link line through it.
+    find_library(OPENGL_FRAMEWORK OpenGL REQUIRED)
     target_sources(test_${TARGET} PRIVATE tests/test_AppleIOSurface.cpp)
-    target_link_libraries(test_${TARGET} PRIVATE effect_apple)
+    target_link_libraries(test_${TARGET} PRIVATE effect_apple ${OPENGL_FRAMEWORK})
   endif ()
 
   # The header-level benchmark stays with the module: it measures the engine itself rather than

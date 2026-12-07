@@ -169,11 +169,13 @@ public:
     pollRetired();
 
     AppleIOSurfaceInputNode::State::Queued queued;
+    bool fromQueue = false;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
       if (!mState->queue.empty()) {
         queued = std::move(mState->queue.front());
         mState->queue.pop_front();
+        fromQueue = true;
       } else {
         queued.surface = mState->surface;
         queued.width = mState->width;
@@ -202,6 +204,26 @@ public:
       return false;
     }
 
+    if (fromQueue) {
+      // The engine renders at the display cadence while the source is slower, so it keeps sampling the
+      // image of the last produced frame until a new one arrives (the queue above was empty on those
+      // ticks). The producer's token is what keeps the decoder from recycling the pixel buffer behind
+      // that image, so it must survive `afterSubmit()`; it is only retired once the replacement has
+      // reached submission, against the submission that sampled it. `queued.lifetime` is copied rather
+      // than moved because the NV12 conversion path below also keeps it until its converted image is
+      // replaced.
+      if (mPreviousLifetime != nullptr) {
+        // A previous frame was produced but aborted before submission; its image never reached the
+        // screen, so its token is only waiting for the last submission that sampled it.
+        Retired retired;
+        retired.submission = mLastSubmission;
+        retired.lifetime = std::move(mPreviousLifetime);
+        mRetired.push_back(std::move(retired));
+      }
+      mPreviousLifetime = std::move(mFrameLifetime);
+      mFrameLifetime = queued.lifetime;
+    }
+
     mDevice = context.core->device();
     if (mDevice == nullptr) {
       error = "the IOSurface input has no device";
@@ -226,7 +248,6 @@ public:
       error = "the IOSurface input supports Metal and OpenGL only";
       return false;
     }
-    mFrameLifetime = std::move(queued.lifetime);
     mState->zeroCopy.store(mZeroCopy, std::memory_order_relaxed);
     return true;
   }
@@ -237,17 +258,27 @@ public:
   }
 
   void afterSubmit(const std::shared_ptr<detail::GpuSubmission>& submission) override {
-    // The import stays alive: the engine's `repeatLastFrame` path can hand the previous FrameView to the next
-    // frame, and a texture destroyed here would make that a dangling handle. A replaced surface retires the
-    // previous import against this submission in `produce`.
-    mFrameLifetime.reset();
+    // The current image's producer token stays alive: the engine's `repeatLastFrame` path can hand
+    // the previous FrameView to the next frame, and the graph keeps sampling the image until a new
+    // frame replaces it. Releasing the token here would let the producer (VideoToolbox) recycle the
+    // pixel buffer and overwrite the picture with a much later frame while it is still on screen.
+    // Only the image that this submission replaced is retired, once that submission has completed.
+    if (mPreviousLifetime != nullptr) {
+      Retired retired;
+      retired.submission = submission;
+      retired.lifetime = std::move(mPreviousLifetime);
+      mRetired.push_back(std::move(retired));
+    }
     mLastSubmission = submission;
+    pollRetired();
   }
 
   void afterAbort() override {
-    // The produced image is still a valid surface, and the next frame may repeat it; only the producer token
-    // belongs to the aborted frame. Device teardown goes through `releaseResources`.
+    // The produced image is still a valid surface, and the next frame may repeat the previous image;
+    // only the aborted frame's token belongs to nothing. Promote the image that is still on screen so
+    // a repeat keeps protecting it.
     mFrameLifetime.reset();
+    mFrameLifetime = std::move(mPreviousLifetime);
     retireNv12(nullptr);
     mConverted.reset();
     mConvertedVersion = 0;
@@ -256,6 +287,7 @@ public:
 
   void releaseResources() override {
     mFrameLifetime.reset();
+    mPreviousLifetime.reset();
     retireCurrent(nullptr, true);
     for (const Retired& retired : mRetired) {
       if (mDevice != nullptr && retired.texture.valid()) mDevice->destroyTexture(retired.texture);
@@ -530,7 +562,10 @@ private:
   EffectPixelFormat mBridgeFormat = EffectPixelFormat::BGRA8;
   bool mZeroCopy = false;
   std::shared_ptr<detail::GpuSubmission> mLastSubmission;
+  /** The producer token of the image the graph is currently sampling and may repeat. */
   std::shared_ptr<void> mFrameLifetime;
+  /** The image this frame replaced; retired after the submission it was replaced by. */
+  std::shared_ptr<void> mPreviousLifetime;
   detail::FrameLease mConverted;
   uint64_t mConvertedVersion = 0;
   IOSurfaceRef mConvertedSurface = nullptr;
