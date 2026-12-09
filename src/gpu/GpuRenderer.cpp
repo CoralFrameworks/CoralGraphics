@@ -5796,7 +5796,7 @@ void translateSizedLayers(DrawList& list, const std::vector<uint8_t>& sized,
   }
 }
 
-} // namespace
+} // namespace anonymous
 
 void GpuRenderer::resolveLayerParents(const DrawList& list, std::vector<uint32_t>& parents) {
   parents.assign(list.layers.size(), 0);

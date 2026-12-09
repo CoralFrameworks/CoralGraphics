@@ -70,7 +70,7 @@ namespace {
   return false;
 }
 
-} // namespace
+} // namespace anonymous
 
 struct Lottie::Impl {
   lottie::Animation animation;

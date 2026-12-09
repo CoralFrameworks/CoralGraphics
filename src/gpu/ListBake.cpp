@@ -64,7 +64,7 @@ namespace {
     a.getBottom() > b.getTop() && a.getTop() < b.getBottom();
 }
 
-} // namespace
+} // namespace anonymous
 
 std::shared_ptr<const DrawList> bakeListState(const DrawList& source, const Rect clip,
         const Point translation) {

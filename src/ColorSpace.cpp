@@ -325,7 +325,7 @@ gcms::TransferFunction evaluateCurve(const ColorTransFunc& function) {
   return curve.value_or(gcms::TransferFunction::makeIdentity());
 }
 
-} // namespace
+} // namespace anonymous
 
 float ColorSpace::decodeTransfer(const float encoded) const {
   return evaluateCurve(mTransFunc).eval(encoded);

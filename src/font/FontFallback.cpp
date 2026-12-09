@@ -57,7 +57,7 @@ float blobWidth(const Font& font, const TextBlob& blob) {
   return em > 0.0f ? blob.advance().x * font.size() / em : 0.0f;
 }
 
-} // namespace
+} // namespace anonymous
 
 FontFallback::FontFallback(std::shared_ptr<const Font> primary,
     std::vector<std::shared_ptr<const Font>> fallbacks)

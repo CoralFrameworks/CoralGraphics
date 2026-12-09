@@ -35,7 +35,7 @@ std::atomic<std::size_t> gMaxPixels{ 16384u * 16384u };
 std::atomic<std::size_t> gMaxDepth{ 256 };
 std::atomic<std::size_t> gMaxNodes{ 1000000 };
 
-} // namespace
+} // namespace anonymous
 
 DecodeLimits decodeLimits() noexcept {
   DecodeLimits limits;

@@ -35,7 +35,7 @@ struct BoundaryPoint {
   float y = 0.0f;
 };
 
-} // namespace
+} // namespace anonymous
 
 SdfGlyph makeSdfGlyph(const Path& devicePath, const float padding, const float spread) {
   SdfGlyph result;

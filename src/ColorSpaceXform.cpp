@@ -34,7 +34,7 @@ uint8_t toByte(const float value) noexcept {
   return static_cast<uint8_t>(std::lround(clamped * 255.0f));
 }
 
-} // namespace
+} // namespace anonymous
 
 ColorSpaceXform::ColorSpaceXform(std::array<float, kDecodeEntries> sourceDecode,
     std::array<uint8_t, kEncodeEntries> destinationEncode, const ColorMatrix& gamutMatrix,

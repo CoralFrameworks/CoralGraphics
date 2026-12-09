@@ -196,7 +196,7 @@ class DirectWriteRasterizer {
   std::unordered_map<std::string, IDWriteFontFace*> faces_;
 };
 
-} // namespace
+} // namespace anonymous
 
 #endif // _WIN32
 
