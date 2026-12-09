@@ -30,6 +30,7 @@
 #include <TargetConditionals.h>
 
 #include <deque>
+#include <unordered_map>
 #include <atomic>
 #include <mutex>
 #include <string>
@@ -288,11 +289,25 @@ public:
   void releaseResources() override {
     mFrameLifetime.reset();
     mPreviousLifetime.reset();
+    // The imported wrappers are owned by the cache now; clearing `mImported` first keeps
+    // retireCurrent from destroying a handle the cache loop below also owns.
+    mImported = backend::TextureHandle::invalid();
+    mImportedSurface = nullptr;
+    mImportedVersion = 0;
     retireCurrent(nullptr, true);
     for (const Retired& retired : mRetired) {
       if (mDevice != nullptr && retired.texture.valid()) mDevice->destroyTexture(retired.texture);
     }
     mRetired.clear();
+    for (auto& entry : mImportCache) {
+      if (mDevice != nullptr && entry.second.texture.valid()) {
+        mDevice->destroyTexture(entry.second.texture);
+      }
+    }
+    mImportCache.clear();
+    mImported = backend::TextureHandle::invalid();
+    mImportedSurface = nullptr;
+    mImportedVersion = 0;
     retireNv12(nullptr);
     mConverted.reset();
     mConvertedVersion = 0;
@@ -302,6 +317,13 @@ public:
   }
 
 private:
+  struct CachedImport {
+    backend::TextureHandle texture = backend::TextureHandle::invalid();
+    uint32_t width = 0;
+    uint32_t height = 0;
+    EffectPixelFormat format = EffectPixelFormat::BGRA8;
+  };
+
   struct Retired {
     backend::TextureHandle texture = backend::TextureHandle::invalid();
     std::shared_ptr<detail::AppleGLIOSurfaceBridge> bridge;
@@ -321,7 +343,31 @@ private:
       error = "this Metal device cannot import an IOSurface";
       return false;
     }
-    // A new import every frame: the wrapper shares the surface's storage, so this is a descriptor and a
+    // The engine renders at the display cadence while a 25 fps source stays on one image. Importing a
+    // new wrapper for the same surface on every repeat leaked a descriptor/GPU allocation per tick
+    // (the soak measured a steady IOAccelerator growth); reuse the wrapper until a new producer
+    // surface arrives. VideoToolbox rotates a small pool of CVPixelBuffers, so the cache keeps one
+    // wrapper per surface instead of one per decoded frame.
+    const auto cached = mImportCache.find(queued.surface);
+    if (cached != mImportCache.end() && cached->second.width == queued.width &&
+        cached->second.height == queued.height && cached->second.format == queued.format) {
+      mImported = cached->second.texture;
+      mImportedSurface = queued.surface;
+      mImportedWidth = queued.width;
+      mImportedHeight = queued.height;
+      mImportedFormat = queued.format;
+      view.texture = mImported;
+      view.width = queued.width;
+      view.height = queued.height;
+      view.format = queued.format;
+      view.colorSpace = EffectColorSpace::SRGB;
+      view.timestamp = timestamp;
+      view.external = true;
+      metadata = detail::FrameAccess::make(detail::allocateFrameId(context), queued.width,
+              queued.height, queued.format, EffectColorSpace::SRGB, timestamp);
+      return true;
+    }
+    // A new import: the wrapper shares the surface's storage, so this is a descriptor and a
     // retained surface, not a copy.
     backend::NativeTextureDescriptor descriptor;
     descriptor.kind = backend::NativeTextureKind::IOSurface;
@@ -338,9 +384,35 @@ private:
     }
     // The previous frame's wrapper is still readable by that frame's GPU work; hand it to the retire list rather
     // than destroying it here.
-    retireCurrent(mLastSubmission, true);
     mImported = imported;
+    mImportedSurface = queued.surface;
+    mImportedWidth = queued.width;
+    mImportedHeight = queued.height;
+    mImportedFormat = queued.format;
+    mImportedVersion = queued.version;
     mZeroCopy = true;
+    // The cache owns the wrapper from here on; it is released with the runtime or evicted in LRU
+    // order below. The IOSurface is retained by the texture, so the wrapper stays valid while the
+    // decoder recycles the same buffer.
+    if (mImportCache.size() >= 48) {
+      for (auto it = mImportCache.begin(); it != mImportCache.end();) {
+        if (it->first == queued.surface) {
+          ++it;
+          continue;
+        }
+        if (it->second.texture.valid()) {
+          // Keep the evicted wrapper alive until the submission that may still sample it has
+          // completed; pollRetired destroys it then.
+          Retired retired;
+          retired.texture = it->second.texture;
+          retired.submission = mLastSubmission;
+          mRetired.push_back(std::move(retired));
+        }
+        it = mImportCache.erase(it);
+        break;
+      }
+    }
+    mImportCache[queued.surface] = CachedImport{ imported, queued.width, queued.height, queued.format };
 
     view.texture = mImported;
     view.width = queued.width;
@@ -529,6 +601,8 @@ private:
     if (destroyBridge) retired.bridge = std::move(mBridge);
     retired.submission = submission;
     mImported = backend::TextureHandle::invalid();
+    mImportedSurface = nullptr;
+    mImportedVersion = 0;
     mBridge.reset();
     mBridgeSurface = nullptr;
     mBridgeWidth = 0;
@@ -555,6 +629,11 @@ private:
   std::shared_ptr<AppleIOSurfaceInputNode::State> mState;
   backend::Device* mDevice = nullptr;
   backend::TextureHandle mImported = backend::TextureHandle::invalid();
+  IOSurfaceRef mImportedSurface = nullptr;
+  uint32_t mImportedWidth = 0;
+  uint32_t mImportedHeight = 0;
+  EffectPixelFormat mImportedFormat = EffectPixelFormat::BGRA8;
+  uint64_t mImportedVersion = 0;
   std::shared_ptr<detail::AppleGLIOSurfaceBridge> mBridge;
   IOSurfaceRef mBridgeSurface = nullptr;
   uint32_t mBridgeWidth = 0;
@@ -573,6 +652,8 @@ private:
   backend::TextureHandle mNv12Textures[2] = { backend::TextureHandle::invalid(),
                                                backend::TextureHandle::invalid() };
   std::vector<Retired> mRetired;
+  /** One imported Metal wrapper per decoder surface, reused while that CVPixelBuffer is recycled. */
+  std::unordered_map<IOSurfaceRef, CachedImport> mImportCache;
 };
 
 } // namespace anonymous
