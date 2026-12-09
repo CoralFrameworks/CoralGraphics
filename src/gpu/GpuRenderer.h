@@ -1149,6 +1149,15 @@ private:
     bool uploaded = false;
     /** A hash of the pixels, so that a placement knows what it was made for. */
     uint64_t contentHash = 0;
+    /**
+     * The frame number this placement was last used by.
+     *
+     * A content-hashed placement of a UI bitmap is reused for many frames; a video frame that is
+     * uploaded from the CPU readback is a new bitmap every frame, so its placement would otherwise
+     * live for the rest of the session. The eviction pass uses this age to drop textures that no
+     * frame has sampled for a while, which bounds the cache for a producer that streams frames.
+     */
+    uint64_t lastUsedFrame = 0;
     /** The bitmap's own texture, used when it is not in a page. */
     backend::TextureHandle texture = backend::TextureHandle::invalid();
     backend::TextureViewHandle view = backend::TextureViewHandle::invalid();
@@ -1204,6 +1213,17 @@ private:
 
   /** Releases whatever device objects @p placement owns and marks it unplaced. Safe to call twice. */
   void releaseImagePlacement(ImagePlacement& placement) noexcept;
+
+  /**
+   * Drops the image placements that have not been used for a while when their GPU memory exceeds
+   * the budget.
+   *
+   * Text and UI images are few and reused, so they stay; the CPU readback path uploads one fresh
+   * bitmap per video frame, and those are what the eviction is for. A placement younger than
+   * kImagePlacementFrameGuard frames is kept even over budget, because a frame that is still in
+   * flight on the GPU may sample it.
+   */
+  void evictImagePlacements();
 
   /**
    * Records the upload of every bitmap this frame placed whose pixels are not yet in a texture.
@@ -1612,6 +1632,9 @@ private:
    * needs a policy and a frame at which a texture is provably unused, and neither exists yet.
    */
   std::unordered_map<uint64_t, ImagePlacement> mImagePlacements;
+
+  /** Monotonic render counter used by the image placement eviction age. */
+  uint64_t mFrameNumber = 0;
 
   /**
    * The last frame's resolved coverage fields, kept so that a frame asking for the same ones does not rasterise them

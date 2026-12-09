@@ -32,6 +32,8 @@
 
 #include <coral/gpu/JobSystem.h>
 
+#include <minilog/log.h>
+
 #include <atomic>
 #include <algorithm>
 #include <chrono>
@@ -1945,6 +1947,7 @@ GpuRenderer::ImagePlacement* GpuRenderer::ensureImagePlacement(const Bitmap& ima
     : hashImage(image, sampling);
   if (const auto found = mImagePlacements.find(hash);
       found != mImagePlacements.end() && found->second.textureId != kNoSampledTexture) {
+    found->second.lastUsedFrame = mFrameNumber;
     return &found->second;
   }
 
@@ -2035,6 +2038,7 @@ GpuRenderer::ImagePlacement* GpuRenderer::ensureImagePlacement(const Bitmap& ima
     entry.rect = { 0.0f, 0.0f, 1.0f, 1.0f };
   }
 
+  entry.lastUsedFrame = mFrameNumber;
   // Stored under the content key. A second bitmap that hashes alike *replaces* the first rather than leaking beside it --
   // and the replaced entry's resources are released, which is what the previous version of this cache got wrong: it
   // overwrote the texture, the view and the set without destroying any of them, so the set a previous frame's draws had
@@ -2058,6 +2062,54 @@ void GpuRenderer::releaseImagePlacement(ImagePlacement& placement) noexcept {
   placement.view = backend::TextureViewHandle::invalid();
   placement.texture = backend::TextureHandle::invalid();
   placement.textureId = kNoSampledTexture;
+}
+
+void GpuRenderer::evictImagePlacements() {
+  // 256 MB of decoded-video textures is far more than a preview needs and small enough that a
+  // streaming producer cannot exhaust the GPU's device memory. The page atlases are bounded
+  // separately by kImageAtlasPageBudget.
+  constexpr size_t kBudgetBytes = 256u * 1024u * 1024u;
+  constexpr uint64_t kFrameGuard = 8;
+  size_t ownTextureBytes = 0;
+  for (const auto& [hash, placement]: mImagePlacements) {
+    if (!placement.inPage && placement.texture.valid()) {
+      ownTextureBytes += static_cast<size_t>(placement.width) * placement.height * 4u;
+    }
+  }
+  if (ownTextureBytes <= kBudgetBytes) {
+    return;
+  }
+  struct Candidate {
+    uint64_t hash;
+    uint64_t lastUsedFrame;
+    size_t bytes;
+  };
+  std::vector<Candidate> candidates;
+  for (const auto& [hash, placement]: mImagePlacements) {
+    if (placement.inPage || !placement.texture.valid()) continue;
+    if (mFrameNumber - placement.lastUsedFrame < kFrameGuard) continue;
+    candidates.push_back({ hash, placement.lastUsedFrame,
+      static_cast<size_t>(placement.width) * placement.height * 4u });
+  }
+  std::sort(candidates.begin(), candidates.end(),
+    [](const Candidate& left, const Candidate& right) {
+      return left.lastUsedFrame < right.lastUsedFrame;
+    });
+  size_t evictedBytes = 0;
+  size_t evictedCount = 0;
+  for (const Candidate& candidate: candidates) {
+    if (ownTextureBytes - evictedBytes <= kBudgetBytes * 3u / 4u) break;
+    const auto found = mImagePlacements.find(candidate.hash);
+    if (found == mImagePlacements.end()) continue;
+    releaseImagePlacement(found->second);
+    mImagePlacements.erase(found);
+    evictedBytes += candidate.bytes;
+    ++evictedCount;
+  }
+  if (evictedCount > 0) {
+    MINILOG_DEBUG("image placements evicted: {} ({} MiB), {} MiB in use", evictedCount,
+      evictedBytes / (1024u * 1024u), (ownTextureBytes - evictedBytes) / (1024u * 1024u));
+  }
 }
 
 backend::DescriptorSetHandle GpuRenderer::externalSetFor(const backend::TextureHandle texture,
@@ -2099,6 +2151,8 @@ backend::DescriptorSetHandle GpuRenderer::externalSetFor(const backend::TextureH
 }
 
 void GpuRenderer::placeImages(Frame& frame, const std::vector<Bitmap>& images) {
+  ++mFrameNumber;
+  evictImagePlacements();
   const DrawList& list = *frame.list;
   for (Frame::PlacedImage& previous: frame.images) {
     if (previous.patternSet.valid()) mDevice->destroyDescriptorSet(previous.patternSet);
