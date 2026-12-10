@@ -18,6 +18,9 @@
 #include <coral/effect/EffectPassNode.h>
 #include <coral/effect/NullOutputNode.h>
 #include <coral/effect/TestPatternInputNode.h>
+
+#include <coral/backend/Device.h>
+#include <coral/gpu/Surface.h>
 #include <coral/effect/platform/apple/AppleIOSurfaceInputNode.h>
 #include <coral/effect/platform/apple/AppleIOSurfaceOutputNode.h>
 
@@ -84,6 +87,51 @@ double footprintMiB() {
   return static_cast<double>(info.phys_footprint) / (1024.0 * 1024.0);
 }
 
+struct Slot {
+  std::shared_ptr<coral::EffectEngine> engine;
+  std::shared_ptr<coral::EffectPassNode> pass;
+  std::shared_ptr<coral::TestPatternInputNode> input;
+  std::shared_ptr<coral::NullOutputNode> output;
+};
+
+bool makeSlot(Slot& slot, backend::Device* device, const int salt, const bool externalDrive,
+    const int width, const int height) {
+  coral::EffectEngineConfig config;
+  const char* backendName = std::getenv("EFFECT_SOAK_BACKEND");
+  config.backend = backendName != nullptr && std::string(backendName) == "opengl"
+    ? coral::EffectBackend::OpenGL : coral::EffectBackend::Metal;
+  config.renderWidth = static_cast<uint32_t>(width);
+  config.renderHeight = static_cast<uint32_t>(height);
+  config.renderMode = coral::EffectRenderMode::Manual;
+  config.timeBase = 60;
+  config.maxFramesInFlight = 2;
+  config.framePoolBudgetBytes = 16u * 1024u * 1024u;
+  config.externalDevice = device;
+  config.externalDrive = externalDrive;
+  slot.engine = coral::EffectEngine::create(config);
+  if (slot.engine == nullptr) return false;
+  slot.input = coral::TestPatternInputNode::create(static_cast<uint32_t>(width),
+    static_cast<uint32_t>(height));
+  slot.pass = slot.engine->createEffectNode("pass" + std::to_string(salt));
+  slot.output = coral::NullOutputNode::create();
+  if (slot.input == nullptr || slot.pass == nullptr || slot.output == nullptr) return false;
+  coral::EffectShaderDesc shader;
+  shader.name = "effect-soak-shared-" + std::to_string(salt);
+  shader.fragmentSource = salt % 2 == 0
+    ? "  return vec4(1.0, 0.0, 0.0, 1.0);"
+    : "  return vec4(0.0, 0.0, 1.0, 1.0);";
+  shader.inputCount = 1;
+  if (slot.pass->setShader(shader) != coral::EffectResult::Success) return false;
+  if (slot.engine->attach(slot.input) != coral::EffectResult::Success ||
+      slot.engine->attach(slot.output) != coral::EffectResult::Success ||
+      slot.engine->connect(slot.input, slot.pass) != coral::EffectResult::Success ||
+      slot.engine->connect(slot.pass, slot.output) != coral::EffectResult::Success ||
+      slot.engine->setOutput(slot.output) != coral::EffectResult::Success) {
+    return false;
+  }
+  return slot.engine->start() == coral::EffectResult::Success;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -97,6 +145,10 @@ int main(int argc, char** argv) {
   int sleepMs = 0;
   bool flushEach = false;
   bool testPattern = false;
+  int engines = 3;
+  int recreateEvery = 300;
+  int recoverEvery = 300;
+  bool externalDrive = false;
   for (int index = 1; index < argc; ++index) {
     const std::string argument = argv[index];
     const auto next = [&]() -> std::string { return index + 1 < argc ? argv[++index] : std::string(); };
@@ -110,14 +162,109 @@ int main(int argc, char** argv) {
     else if (argument == "--sleep-ms") sleepMs = std::max(0, std::atoi(next().c_str()));
     else if (argument == "--flush-each") flushEach = true;
     else if (argument == "--test-pattern") testPattern = true;
+    else if (argument == "--engines") engines = std::max(1, std::atoi(next().c_str()));
+    else if (argument == "--recreate-every") recreateEvery = std::max(1, std::atoi(next().c_str()));
+    else if (argument == "--recover-every") recoverEvery = std::max(1, std::atoi(next().c_str()));
+    else if (argument == "--external-drive") externalDrive = true;
     else if (argument == "--help" || argument == "-h") {
-      std::printf("effect_soak [--mode steady|churn|ring] [--frames N] [--sample N] "
-                  "[--width W] [--height H]\n");
+      std::printf("effect_soak [--mode steady|churn|ring|shared|recover] [--frames N] [--sample N]\n"
+                  "            [--width W] [--height H] [--engines N] [--external-drive]\n"
+                  "            [--recreate-every N] [--recover-every N] [--test-pattern]\n"
+                  "            [--null-output] [--repeat] [--flush-each] [--sleep-ms N]\n");
       return 0;
     } else {
       std::fprintf(stderr, "unknown argument: %s\n", argument.c_str());
       return 2;
     }
+  }
+
+  if (mode == "shared") {
+    auto host = graphics::gpu::Surface::make(static_cast<uint32_t>(width),
+      static_cast<uint32_t>(height));
+    if (host == nullptr) {
+      std::fprintf(stderr, "effect_soak: no GPU device is available in this session\n");
+      return 1;
+    }
+    backend::Device* const device = host->device();
+    device->releaseCurrent();
+    std::vector<Slot> slots(static_cast<size_t>(engines));
+    for (int index = 0; index < engines; ++index) {
+      if (!makeSlot(slots[static_cast<size_t>(index)], device, index, externalDrive, width, height)) {
+        std::fprintf(stderr, "effect_soak: shared engine %d could not start\n", index);
+        return 1;
+      }
+    }
+    double baseline = 0.0;
+    for (int frame = 1; frame <= frames; ++frame) {
+      for (int index = 0; index < engines; ++index) {
+        if (slots[static_cast<size_t>(index)].engine->execute() != coral::EffectResult::Success) {
+          std::fprintf(stderr, "effect_soak: shared engine %d failed at frame %d: %s\n", index,
+            frame, slots[static_cast<size_t>(index)].engine->diagnostics().c_str());
+          return 1;
+        }
+      }
+      if (frame % recreateEvery == 0) {
+        const size_t victim = static_cast<size_t>(frame / recreateEvery) % slots.size();
+        slots[victim].engine->stop();
+        slots[victim] = Slot{};
+        if (!makeSlot(slots[victim], device, frame, externalDrive, width, height)) {
+          std::fprintf(stderr, "effect_soak: shared engine recreation failed at frame %d\n", frame);
+          return 1;
+        }
+      }
+      if (frame == sampleEvery) baseline = footprintMiB();
+      if (frame % sampleEvery == 0) {
+        for (Slot& slot : slots) slot.engine->flushAndWait();
+        const double now = footprintMiB();
+        std::printf("frame %7d footprint %8.2f MiB delta %+7.2f MiB engines %d%s\n", frame, now,
+          baseline > 0.0 ? now - baseline : 0.0, engines, externalDrive ? " external-drive" : "");
+        std::fflush(stdout);
+      }
+    }
+    for (Slot& slot : slots) slot.engine->stop();
+    const double end = footprintMiB();
+    std::printf("mode=shared frames=%d engines=%d growth %.2f MiB (baseline %.2f)\n", frames,
+      engines, baseline > 0.0 ? end - baseline : 0.0, baseline);
+    return 0;
+  }
+
+  if (mode == "recover") {
+    Slot slot;
+    if (!makeSlot(slot, nullptr, 0, false, width, height)) {
+      std::fprintf(stderr, "effect_soak: the recovering engine could not start\n");
+      return 1;
+    }
+    double baseline = 0.0;
+    int recoveries = 0;
+    for (int frame = 1; frame <= frames; ++frame) {
+      if (frame % recoverEvery == 0) {
+        const coral::EffectResult recovered = slot.engine->recover();
+        ++recoveries;
+        if (recovered != coral::EffectResult::Success) {
+          std::fprintf(stderr, "effect_soak: recover failed at frame %d: %s\n", frame,
+            slot.engine->diagnostics().c_str());
+          return 1;
+        }
+      }
+      if (slot.engine->execute() != coral::EffectResult::Success) {
+        std::fprintf(stderr, "effect_soak: execute failed after recovery at frame %d: %s\n", frame,
+          slot.engine->diagnostics().c_str());
+        return 1;
+      }
+      if (frame == sampleEvery) baseline = footprintMiB();
+      if (frame % sampleEvery == 0) {
+        slot.engine->flushAndWait();
+        const double now = footprintMiB();
+        std::printf("frame %7d footprint %8.2f MiB delta %+7.2f MiB recoveries %d\n", frame, now,
+          baseline > 0.0 ? now - baseline : 0.0, recoveries);
+        std::fflush(stdout);
+      }
+    }
+    slot.engine->stop();
+    const double end = footprintMiB();
+    std::printf("mode=recover frames=%d recoveries=%d growth %.2f MiB (baseline %.2f)\n", frames,
+      recoveries, baseline > 0.0 ? end - baseline : 0.0, baseline);
+    return 0;
   }
 
   coral::EffectEngineConfig config;
