@@ -455,6 +455,7 @@ private:
     uint32_t height = 0;
     backend::PixelFormat format = backend::PixelFormat::Undefined;
     bool inUse = false;
+    uint64_t lastUsedFrame = 0;
     backend::TextureHandle texture = backend::TextureHandle::invalid();
     backend::TextureViewHandle view = backend::TextureViewHandle::invalid();
   };
@@ -466,6 +467,7 @@ private:
     backend::PixelFormat format = backend::PixelFormat::Undefined;
     bool needsStencil = false;
     bool inUse = false;
+    uint64_t lastUsedFrame = 0;
     RenderTarget target;
   };
 
@@ -1225,6 +1227,7 @@ private:
    */
   void evictImagePlacements();
   void evictExternalImageSets();
+  void trimPools();
 
   /**
    * Records the upload of every bitmap this frame placed whose pixels are not yet in a texture.

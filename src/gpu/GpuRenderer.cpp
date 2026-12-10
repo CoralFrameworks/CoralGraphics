@@ -2200,8 +2200,78 @@ void GpuRenderer::evictExternalImageSets() {
   }
 }
 
+void GpuRenderer::trimPools() {
+  // Layer targets and snapshots are pooled by exact extent, so every window resize or animated layer
+  // size used to add another full-size texture that stayed until renderer shutdown. Keep a bounded set
+  // of the most recently used free entries; in-use entries and recent ones are never touched.
+  constexpr uint64_t kKeepFrames = 60;
+  constexpr size_t kLayerBudgetBytes = 64u * 1024u * 1024u;
+  constexpr size_t kLayerMaxEntries = 24;
+  constexpr size_t kScratchBudgetBytes = 32u * 1024u * 1024u;
+  constexpr size_t kScratchMaxEntries = 16;
+
+  const auto trimLayer = [&] {
+    size_t bytes = 0;
+    for (const PooledTarget& entry: mLayerPool) {
+      bytes += static_cast<size_t>(entry.width) * entry.height * 4u;
+    }
+    if (bytes <= kLayerBudgetBytes && mLayerPool.size() <= kLayerMaxEntries) return;
+    std::vector<std::pair<uint64_t, size_t>> candidates;
+    for (size_t index = 0; index < mLayerPool.size(); ++index) {
+      const PooledTarget& entry = mLayerPool[index];
+      if (entry.inUse || mFrameNumber - entry.lastUsedFrame < kKeepFrames) continue;
+      candidates.emplace_back(entry.lastUsedFrame, index);
+    }
+    std::sort(candidates.begin(), candidates.end());
+    std::vector<bool> drop(mLayerPool.size(), false);
+    for (const auto& [lastUsed, index]: candidates) {
+      if (bytes <= kLayerBudgetBytes * 3u / 4u && mLayerPool.size() <= kLayerMaxEntries * 3u / 4u) break;
+      const PooledTarget& entry = mLayerPool[index];
+      bytes -= static_cast<size_t>(entry.width) * entry.height * 4u;
+      drop[index] = true;
+    }
+    for (size_t index = mLayerPool.size(); index-- > 0;) {
+      if (!drop[index]) continue;
+      destroyRenderTarget(mLayerPool[index].target);
+      mLayerPool.erase(mLayerPool.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+  };
+  trimLayer();
+
+  const auto trimScratch = [&] {
+    size_t bytes = 0;
+    for (const ScratchTexture& entry: mScratchPool) {
+      bytes += static_cast<size_t>(entry.width) * entry.height * 4u;
+    }
+    if (bytes <= kScratchBudgetBytes && mScratchPool.size() <= kScratchMaxEntries) return;
+    std::vector<std::pair<uint64_t, size_t>> candidates;
+    for (size_t index = 0; index < mScratchPool.size(); ++index) {
+      const ScratchTexture& entry = mScratchPool[index];
+      if (entry.inUse || mFrameNumber - entry.lastUsedFrame < kKeepFrames) continue;
+      candidates.emplace_back(entry.lastUsedFrame, index);
+    }
+    std::sort(candidates.begin(), candidates.end());
+    std::vector<bool> drop(mScratchPool.size(), false);
+    for (const auto& [lastUsed, index]: candidates) {
+      if (bytes <= kScratchBudgetBytes * 3u / 4u && mScratchPool.size() <= kScratchMaxEntries * 3u / 4u) break;
+      const ScratchTexture& entry = mScratchPool[index];
+      bytes -= static_cast<size_t>(entry.width) * entry.height * 4u;
+      drop[index] = true;
+    }
+    for (size_t index = mScratchPool.size(); index-- > 0;) {
+      if (!drop[index]) continue;
+      ScratchTexture& entry = mScratchPool[index];
+      if (entry.view.valid()) mDevice->destroyTextureView(entry.view);
+      if (entry.texture.valid()) mDevice->destroyTexture(entry.texture);
+      mScratchPool.erase(mScratchPool.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+  };
+  trimScratch();
+}
+
 void GpuRenderer::placeImages(Frame& frame, const std::vector<Bitmap>& images) {
   ++mFrameNumber;
+  trimPools();
   evictImagePlacements();
   evictExternalImageSets();
   const DrawList& list = *frame.list;
@@ -5193,6 +5263,7 @@ int32_t GpuRenderer::acquireLayerTarget(const uint32_t width, const uint32_t hei
     if (!entry.inUse && entry.width == width && entry.height == height && entry.format == format &&
         entry.needsStencil == needsStencil) {
       entry.inUse = true;
+      entry.lastUsedFrame = mFrameNumber;
       return static_cast<int32_t>(index);
     }
   }
@@ -5203,6 +5274,7 @@ int32_t GpuRenderer::acquireLayerTarget(const uint32_t width, const uint32_t hei
   entry.format = format;
   entry.needsStencil = needsStencil;
   entry.inUse = true;
+  entry.lastUsedFrame = mFrameNumber;
   const backend::Result result = createLayerTarget(width, height, format, needsStencil, &entry.target);
   if (!backend::isSuccess(result)) {
     return -1;
@@ -5217,6 +5289,7 @@ int32_t GpuRenderer::acquireScratchTexture(const uint32_t width, const uint32_t 
     ScratchTexture& entry = mScratchPool[index];
     if (!entry.inUse && entry.width == width && entry.height == height && entry.format == format) {
       entry.inUse = true;
+      entry.lastUsedFrame = mFrameNumber;
       return static_cast<int32_t>(index);
     }
   }
@@ -5226,6 +5299,7 @@ int32_t GpuRenderer::acquireScratchTexture(const uint32_t width, const uint32_t 
   entry.height = height;
   entry.format = format;
   entry.inUse = true;
+  entry.lastUsedFrame = mFrameNumber;
   // A snapshot is blitted into and sampled from; it is never a render pass target, so it needs no
   // render pass object of its own -- only the two usages the blit requires.
   const backend::TextureDescriptor descriptor = backend::TextureDescriptor::texture2D(width, height, format,
