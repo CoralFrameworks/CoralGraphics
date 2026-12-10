@@ -37,7 +37,7 @@
 
 /** The same source stamp as the committed SPIR-V copy; a stale fallback fails a test. */
 #ifndef CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST
-#define CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:9166:3709832116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:5141:1060897216;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
+#define CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:9166:3709832116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:8600:2892068784;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
 #endif
 
 namespace graphics {
@@ -1484,10 +1484,11 @@ void main()
 inline constexpr Source kSource{ backend::ShaderStage::Vertex, "path.vert", kEs, kDesktop, kBindings, kBindingCount };
 } // namespace path_vert
 
-// present.frag: 2275 ES bytes, 2219 desktop bytes.
+// present.frag: 6057 ES bytes, 5836 desktop bytes.
 namespace present_frag {
 inline constexpr backend::ShaderBindingDeclaration kBindings[] = {
   { 0, 2, backend::BindingType::UniformBuffer, 1, "PresentUniforms" },
+  { 0, 1, backend::BindingType::TextureSampler, 1, "uBackground" },
   { 0, 0, backend::BindingType::TextureSampler, 1, "uSource" },
 };
 inline constexpr size_t kBindingCount = sizeof(kBindings) / sizeof(kBindings[0]);
@@ -1501,8 +1502,11 @@ layout(std140) uniform PresentUniforms
     highp vec4 uRow1;
     highp vec4 uRow2;
     highp vec4 uParameters;
+    highp vec4 uBackgroundRect;
+    highp vec4 uBackgroundColor;
 } uPresent;
 
+uniform mediump sampler2D uBackground;
 uniform mediump sampler2D uSource;
 
 in highp vec2 vTexCoord;
@@ -1511,6 +1515,115 @@ layout(location = 0) out highp vec4 oColor;
 highp vec3 srgbToLinear(highp vec3 encoded)
 {
     return mix(encoded / vec3(12.9200000762939453125), pow((encoded + vec3(0.054999999701976776123046875)) / vec3(1.05499994754791259765625), vec3(2.400000095367431640625)), step(vec3(0.040449999272823333740234375), encoded));
+}
+
+highp vec3 pqToLinear(highp vec3 encoded)
+{
+    highp vec3 p = pow(max(encoded, vec3(0.0)), vec3(0.0126833133399486541748046875));
+    return pow(max(p - vec3(0.8359375), vec3(0.0)) / max(vec3(18.8515625) - (p * 18.6875), vec3(9.9999999747524270787835121154785e-07)), vec3(6.277394771575927734375));
+}
+
+highp vec3 hlgToLinear(highp vec3 encoded)
+{
+    highp vec3 low = (encoded * encoded) / vec3(3.0);
+    highp vec3 high = (exp((encoded - vec3(0.559910714626312255859375)) / vec3(0.1788327693939208984375)) + vec3(0.28466892242431640625)) / vec3(12.0);
+    return mix(low, high, step(vec3(0.5), encoded));
+}
+
+highp vec3 toDisplayP3(highp vec3 color, mediump int primaries)
+{
+    if (primaries == 0)
+    {
+        return vec3(dot(color, vec3(0.8225920200347900390625, 0.17756099998950958251953125, 0.0)), dot(color, vec3(0.0331990011036396026611328125, 0.966813981533050537109375, 0.0)), dot(color, vec3(0.01708500087261199951171875, 0.072397001087665557861328125, 0.9105319976806640625)));
+    }
+    if (primaries == 2)
+    {
+        return vec3(dot(color, vec3(1.34357798099517822265625, -0.282180011272430419921875, -0.0613900013267993927001953125)), dot(color, vec3(-0.065297998487949371337890625, 1.075788021087646484375, -0.010490999557077884674072265625)), dot(color, vec3(-0.0028220000676810741424560546875, -0.01959899999201297760009765625, 1.022428989410400390625)));
+    }
+    return color;
+}
+
+highp vec3 backgroundLinear()
+{
+    if (uPresent.uBackgroundColor.w <= 0.0)
+    {
+        return vec3(0.0);
+    }
+    highp vec2 uv = (vTexCoord - uPresent.uBackgroundRect.xy) / uPresent.uBackgroundRect.zw;
+    bool _245 = uv.x < 0.0;
+    bool _253;
+    if (!_245)
+    {
+        _253 = uv.y < 0.0;
+    }
+    else
+    {
+        _253 = _245;
+    }
+    bool _260;
+    if (!_253)
+    {
+        _260 = uv.x > 1.0;
+    }
+    else
+    {
+        _260 = _253;
+    }
+    bool _267;
+    if (!_260)
+    {
+        _267 = uv.y > 1.0;
+    }
+    else
+    {
+        _267 = _260;
+    }
+    if (_267)
+    {
+        return vec3(0.0);
+    }
+    if (uPresent.uBackgroundColor.w < 0.0)
+    {
+        uv.y = 1.0 - uv.y;
+    }
+    highp vec3 color = texture(uBackground, uv).xyz;
+    mediump int primaries = int(uPresent.uBackgroundColor.x + 0.5);
+    mediump int transfer = int(uPresent.uBackgroundColor.y + 0.5);
+    if (transfer == 0)
+    {
+        highp vec3 param = clamp(color, vec3(0.0), vec3(1.0));
+        color = srgbToLinear(param);
+    }
+    else
+    {
+        if (transfer == 2)
+        {
+            highp vec3 param_1 = color;
+            color = pqToLinear(param_1) * (10000.0 / max(uPresent.uParameters.z, 1.0));
+        }
+        else
+        {
+            if (transfer == 3)
+            {
+                highp float _333;
+                if (uPresent.uBackgroundColor.z > 1.0)
+                {
+                    _333 = uPresent.uBackgroundColor.z;
+                }
+                else
+                {
+                    _333 = 1000.0;
+                }
+                highp float peak = _333;
+                highp vec3 param_2 = color;
+                color = hlgToLinear(param_2);
+                color *= (pow(max(dot(color, vec3(0.2626999914646148681640625, 0.677999973297119140625, 0.0593000017106533050537109375)), 9.9999999747524270787835121154785e-07), 0.20000000298023223876953125) * (peak / max(uPresent.uParameters.z, 1.0)));
+            }
+        }
+    }
+    highp vec3 param_3 = color;
+    mediump int param_4 = primaries;
+    return toDisplayP3(param_3, param_4);
 }
 
 highp vec3 pqFromNits(highp vec3 nits)
@@ -1529,17 +1642,17 @@ void main()
 {
     highp vec4 sampled = texture(uSource, vTexCoord);
     highp vec3 linear = sampled.xyz;
-    bool _111 = sampled.w > 9.9999997473787516355514526367188e-05;
-    bool _118;
-    if (_111)
+    bool _380 = sampled.w > 9.9999997473787516355514526367188e-05;
+    bool _387;
+    if (_380)
     {
-        _118 = sampled.w < 0.99989998340606689453125;
+        _387 = sampled.w < 0.99989998340606689453125;
     }
     else
     {
-        _118 = _111;
+        _387 = _380;
     }
-    if (_118)
+    if (_387)
     {
         linear /= vec3(sampled.w);
     }
@@ -1550,6 +1663,11 @@ void main()
     }
     highp vec3 converted = vec3(dot(uPresent.uRow0.xyz, linear), dot(uPresent.uRow1.xyz, linear), dot(uPresent.uRow2.xyz, linear));
     converted = max(converted, vec3(0.0));
+    if (uPresent.uBackgroundColor.w != 0.0)
+    {
+        highp vec3 background = backgroundLinear();
+        converted = (converted * sampled.w) + (background * (1.0 - sampled.w));
+    }
     if (uPresent.uParameters.x < 0.5)
     {
         highp vec3 param_1 = converted * uPresent.uParameters.z;
@@ -1581,8 +1699,11 @@ layout(std140) uniform PresentUniforms
     vec4 uRow1;
     vec4 uRow2;
     vec4 uParameters;
+    vec4 uBackgroundRect;
+    vec4 uBackgroundColor;
 } uPresent;
 
+ uniform sampler2D uBackground;
  uniform sampler2D uSource;
 
 layout(location = 0) in vec2 vTexCoord;
@@ -1591,6 +1712,115 @@ layout(location = 0) out vec4 oColor;
 vec3 srgbToLinear(vec3 encoded)
 {
     return mix(encoded / vec3(12.9200000762939453125), pow((encoded + vec3(0.054999999701976776123046875)) / vec3(1.05499994754791259765625), vec3(2.400000095367431640625)), step(vec3(0.040449999272823333740234375), encoded));
+}
+
+vec3 pqToLinear(vec3 encoded)
+{
+    vec3 p = pow(max(encoded, vec3(0.0)), vec3(0.0126833133399486541748046875));
+    return pow(max(p - vec3(0.8359375), vec3(0.0)) / max(vec3(18.8515625) - (p * 18.6875), vec3(9.9999999747524270787835121154785e-07)), vec3(6.277394771575927734375));
+}
+
+vec3 hlgToLinear(vec3 encoded)
+{
+    vec3 low = (encoded * encoded) / vec3(3.0);
+    vec3 high = (exp((encoded - vec3(0.559910714626312255859375)) / vec3(0.1788327693939208984375)) + vec3(0.28466892242431640625)) / vec3(12.0);
+    return mix(low, high, step(vec3(0.5), encoded));
+}
+
+vec3 toDisplayP3(vec3 color, int primaries)
+{
+    if (primaries == 0)
+    {
+        return vec3(dot(color, vec3(0.8225920200347900390625, 0.17756099998950958251953125, 0.0)), dot(color, vec3(0.0331990011036396026611328125, 0.966813981533050537109375, 0.0)), dot(color, vec3(0.01708500087261199951171875, 0.072397001087665557861328125, 0.9105319976806640625)));
+    }
+    if (primaries == 2)
+    {
+        return vec3(dot(color, vec3(1.34357798099517822265625, -0.282180011272430419921875, -0.0613900013267993927001953125)), dot(color, vec3(-0.065297998487949371337890625, 1.075788021087646484375, -0.010490999557077884674072265625)), dot(color, vec3(-0.0028220000676810741424560546875, -0.01959899999201297760009765625, 1.022428989410400390625)));
+    }
+    return color;
+}
+
+vec3 backgroundLinear()
+{
+    if (uPresent.uBackgroundColor.w <= 0.0)
+    {
+        return vec3(0.0);
+    }
+    vec2 uv = (vTexCoord - uPresent.uBackgroundRect.xy) / uPresent.uBackgroundRect.zw;
+    bool _245 = uv.x < 0.0;
+    bool _253;
+    if (!_245)
+    {
+        _253 = uv.y < 0.0;
+    }
+    else
+    {
+        _253 = _245;
+    }
+    bool _260;
+    if (!_253)
+    {
+        _260 = uv.x > 1.0;
+    }
+    else
+    {
+        _260 = _253;
+    }
+    bool _267;
+    if (!_260)
+    {
+        _267 = uv.y > 1.0;
+    }
+    else
+    {
+        _267 = _260;
+    }
+    if (_267)
+    {
+        return vec3(0.0);
+    }
+    if (uPresent.uBackgroundColor.w < 0.0)
+    {
+        uv.y = 1.0 - uv.y;
+    }
+    vec3 color = texture(uBackground, uv).xyz;
+    int primaries = int(uPresent.uBackgroundColor.x + 0.5);
+    int transfer = int(uPresent.uBackgroundColor.y + 0.5);
+    if (transfer == 0)
+    {
+        vec3 param = clamp(color, vec3(0.0), vec3(1.0));
+        color = srgbToLinear(param);
+    }
+    else
+    {
+        if (transfer == 2)
+        {
+            vec3 param_1 = color;
+            color = pqToLinear(param_1) * (10000.0 / max(uPresent.uParameters.z, 1.0));
+        }
+        else
+        {
+            if (transfer == 3)
+            {
+                float _333;
+                if (uPresent.uBackgroundColor.z > 1.0)
+                {
+                    _333 = uPresent.uBackgroundColor.z;
+                }
+                else
+                {
+                    _333 = 1000.0;
+                }
+                float peak = _333;
+                vec3 param_2 = color;
+                color = hlgToLinear(param_2);
+                color *= (pow(max(dot(color, vec3(0.2626999914646148681640625, 0.677999973297119140625, 0.0593000017106533050537109375)), 9.9999999747524270787835121154785e-07), 0.20000000298023223876953125) * (peak / max(uPresent.uParameters.z, 1.0)));
+            }
+        }
+    }
+    vec3 param_3 = color;
+    int param_4 = primaries;
+    return toDisplayP3(param_3, param_4);
 }
 
 vec3 pqFromNits(vec3 nits)
@@ -1609,17 +1839,17 @@ void main()
 {
     vec4 sampled = texture(uSource, vTexCoord);
     vec3 linear = sampled.xyz;
-    bool _111 = sampled.w > 9.9999997473787516355514526367188e-05;
-    bool _118;
-    if (_111)
+    bool _380 = sampled.w > 9.9999997473787516355514526367188e-05;
+    bool _387;
+    if (_380)
     {
-        _118 = sampled.w < 0.99989998340606689453125;
+        _387 = sampled.w < 0.99989998340606689453125;
     }
     else
     {
-        _118 = _111;
+        _387 = _380;
     }
-    if (_118)
+    if (_387)
     {
         linear /= vec3(sampled.w);
     }
@@ -1630,6 +1860,11 @@ void main()
     }
     vec3 converted = vec3(dot(uPresent.uRow0.xyz, linear), dot(uPresent.uRow1.xyz, linear), dot(uPresent.uRow2.xyz, linear));
     converted = max(converted, vec3(0.0));
+    if (uPresent.uBackgroundColor.w != 0.0)
+    {
+        vec3 background = backgroundLinear();
+        converted = (converted * sampled.w) + (background * (1.0 - sampled.w));
+    }
     if (uPresent.uParameters.x < 0.5)
     {
         vec3 param_1 = converted * uPresent.uParameters.z;
