@@ -19,6 +19,8 @@
 #include <coral/effect/NullOutputNode.h>
 #include <coral/effect/TestPatternInputNode.h>
 
+#include <coral/backend/TestHooks.h>
+
 #include <coral/backend/Device.h>
 #include <coral/gpu/Surface.h>
 #include <coral/effect/platform/apple/AppleIOSurfaceInputNode.h>
@@ -191,6 +193,7 @@ int main(int argc, char** argv) {
   int recoverEvery = 300;
   bool externalDrive = false;
   bool iosurface = false;
+  int injectLossEvery = 0;
   for (int index = 1; index < argc; ++index) {
     const std::string argument = argv[index];
     const auto next = [&]() -> std::string { return index + 1 < argc ? argv[++index] : std::string(); };
@@ -209,10 +212,11 @@ int main(int argc, char** argv) {
     else if (argument == "--recover-every") recoverEvery = std::max(1, std::atoi(next().c_str()));
     else if (argument == "--external-drive") externalDrive = true;
     else if (argument == "--iosurface") iosurface = true;
+    else if (argument == "--inject-loss-every") injectLossEvery = std::max(0, std::atoi(next().c_str()));
     else if (argument == "--help" || argument == "-h") {
       std::printf("effect_soak [--mode steady|churn|ring|shared|recover] [--frames N] [--sample N]\n"
                   "            [--width W] [--height H] [--engines N] [--external-drive]\n"
-                  "            [--recreate-every N] [--recover-every N] [--test-pattern] [--iosurface]\n"
+                  "            [--recreate-every N] [--recover-every N] [--test-pattern] [--iosurface] [--inject-loss-every N]\n"
                   "            [--null-output] [--repeat] [--flush-each] [--sleep-ms N]\n");
       return 0;
     } else {
@@ -239,9 +243,16 @@ int main(int argc, char** argv) {
       }
     }
     double baseline = 0.0;
+    int injectedLosses = 0;
     for (int frame = 1; frame <= frames; ++frame) {
       for (int index = 0; index < engines; ++index) {
         Slot& slot = slots[static_cast<size_t>(index)];
+        // Arm one real device-loss injection per engine before its frame. One at a time is deliberate:
+        // execute() retries once after recovering, and the retry must not see a second armed failure.
+        if (injectLossEvery > 0 && frame % injectLossEvery == 0) {
+          backend::test::failNextFrameAcquires(1);
+          ++injectedLosses;
+        }
         if (!slot.submit(frame) ||
             slot.engine->execute() != coral::EffectResult::Success) {
           std::fprintf(stderr, "effect_soak: shared engine %d failed at frame %d: %s\n", index,
@@ -262,15 +273,17 @@ int main(int argc, char** argv) {
       if (frame % sampleEvery == 0) {
         for (Slot& slot : slots) slot.engine->flushAndWait();
         const double now = footprintMiB();
-        std::printf("frame %7d footprint %8.2f MiB delta %+7.2f MiB engines %d%s\n", frame, now,
-          baseline > 0.0 ? now - baseline : 0.0, engines, externalDrive ? " external-drive" : "");
+        std::printf("frame %7d footprint %8.2f MiB delta %+7.2f MiB engines %d%s losses %d\n", frame,
+          now, baseline > 0.0 ? now - baseline : 0.0, engines, externalDrive ? " external-drive" : "",
+          injectedLosses);
         std::fflush(stdout);
       }
     }
+    backend::test::clearDeviceLossInjection();
     for (Slot& slot : slots) slot.engine->stop();
     const double end = footprintMiB();
-    std::printf("mode=shared frames=%d engines=%d growth %.2f MiB (baseline %.2f)\n", frames,
-      engines, baseline > 0.0 ? end - baseline : 0.0, baseline);
+    std::printf("mode=shared frames=%d engines=%d losses=%d growth %.2f MiB (baseline %.2f)\n", frames,
+      engines, injectedLosses, baseline > 0.0 ? end - baseline : 0.0, baseline);
     return 0;
   }
 
