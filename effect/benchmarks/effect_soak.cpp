@@ -91,11 +91,29 @@ struct Slot {
   std::shared_ptr<coral::EffectEngine> engine;
   std::shared_ptr<coral::EffectPassNode> pass;
   std::shared_ptr<coral::TestPatternInputNode> input;
-  std::shared_ptr<coral::NullOutputNode> output;
+  std::shared_ptr<coral::EffectOutputNode> output;
+  /** Per-engine IOSurface preview: one source and a three-slot output ring. */
+  std::shared_ptr<coral::AppleIOSurfaceInputNode> appleInput;
+  std::unique_ptr<Surface> inputSurface;
+  std::vector<std::unique_ptr<Surface>> outputSurfaces;
+  int width = 0;
+  int height = 0;
+
+  [[nodiscard]] bool submit(const int frame) {
+    if (appleInput == nullptr || inputSurface == nullptr) return true;
+    coral::EffectResult submitted = appleInput->submit(inputSurface->ref, width, height,
+      coral::EffectPixelFormat::BGRA8, coral::RenderTime::fromTicks(frame, 60));
+    if (submitted == coral::EffectResult::Busy) {
+      engine->flushAndWait();
+      submitted = appleInput->submit(inputSurface->ref, width, height,
+        coral::EffectPixelFormat::BGRA8, coral::RenderTime::fromTicks(frame, 60));
+    }
+    return submitted == coral::EffectResult::Success;
+  }
 };
 
 bool makeSlot(Slot& slot, backend::Device* device, const int salt, const bool externalDrive,
-    const int width, const int height) {
+    const int width, const int height, const bool iosurface) {
   coral::EffectEngineConfig config;
   const char* backendName = std::getenv("EFFECT_SOAK_BACKEND");
   config.backend = backendName != nullptr && std::string(backendName) == "opengl"
@@ -110,11 +128,31 @@ bool makeSlot(Slot& slot, backend::Device* device, const int salt, const bool ex
   config.externalDrive = externalDrive;
   slot.engine = coral::EffectEngine::create(config);
   if (slot.engine == nullptr) return false;
-  slot.input = coral::TestPatternInputNode::create(static_cast<uint32_t>(width),
-    static_cast<uint32_t>(height));
+  slot.width = width;
+  slot.height = height;
   slot.pass = slot.engine->createEffectNode("pass" + std::to_string(salt));
-  slot.output = coral::NullOutputNode::create();
-  if (slot.input == nullptr || slot.pass == nullptr || slot.output == nullptr) return false;
+  if (iosurface) {
+    slot.inputSurface = std::make_unique<Surface>(
+      createSurface(width, height, static_cast<uint8_t>(0x40 + salt)));
+    if (slot.inputSurface->ref == nullptr) return false;
+    slot.appleInput = coral::AppleIOSurfaceInputNode::create(slot.inputSurface->ref, width, height,
+      coral::EffectPixelFormat::BGRA8);
+    std::vector<IOSurfaceRef> targets;
+    for (int index = 0; index < 3; ++index) {
+      slot.outputSurfaces.emplace_back(std::make_unique<Surface>(
+        createSurface(width, height, static_cast<uint8_t>(0x70 + salt + index))));
+      if (slot.outputSurfaces.back()->ref == nullptr) return false;
+      targets.push_back(slot.outputSurfaces.back()->ref);
+    }
+    slot.output = coral::AppleIOSurfaceOutputNode::createRing(std::move(targets), width, height,
+      coral::EffectPixelFormat::BGRA8, [](uint32_t, IOSurfaceRef, int64_t) {});
+  } else {
+    slot.input = coral::TestPatternInputNode::create(static_cast<uint32_t>(width),
+      static_cast<uint32_t>(height));
+    slot.output = coral::NullOutputNode::create();
+  }
+  if (slot.pass == nullptr || slot.output == nullptr) return false;
+  if (!iosurface && slot.input == nullptr) return false;
   coral::EffectShaderDesc shader;
   shader.name = "effect-soak-shared-" + std::to_string(salt);
   shader.fragmentSource = salt % 2 == 0
@@ -122,9 +160,12 @@ bool makeSlot(Slot& slot, backend::Device* device, const int salt, const bool ex
     : "  return vec4(0.0, 0.0, 1.0, 1.0);";
   shader.inputCount = 1;
   if (slot.pass->setShader(shader) != coral::EffectResult::Success) return false;
-  if (slot.engine->attach(slot.input) != coral::EffectResult::Success ||
+  std::shared_ptr<coral::EffectInputNode> inputNode =
+    iosurface ? std::static_pointer_cast<coral::EffectInputNode>(slot.appleInput)
+              : std::static_pointer_cast<coral::EffectInputNode>(slot.input);
+  if (slot.engine->attach(inputNode) != coral::EffectResult::Success ||
       slot.engine->attach(slot.output) != coral::EffectResult::Success ||
-      slot.engine->connect(slot.input, slot.pass) != coral::EffectResult::Success ||
+      slot.engine->connect(inputNode, slot.pass) != coral::EffectResult::Success ||
       slot.engine->connect(slot.pass, slot.output) != coral::EffectResult::Success ||
       slot.engine->setOutput(slot.output) != coral::EffectResult::Success) {
     return false;
@@ -149,6 +190,7 @@ int main(int argc, char** argv) {
   int recreateEvery = 300;
   int recoverEvery = 300;
   bool externalDrive = false;
+  bool iosurface = false;
   for (int index = 1; index < argc; ++index) {
     const std::string argument = argv[index];
     const auto next = [&]() -> std::string { return index + 1 < argc ? argv[++index] : std::string(); };
@@ -166,10 +208,11 @@ int main(int argc, char** argv) {
     else if (argument == "--recreate-every") recreateEvery = std::max(1, std::atoi(next().c_str()));
     else if (argument == "--recover-every") recoverEvery = std::max(1, std::atoi(next().c_str()));
     else if (argument == "--external-drive") externalDrive = true;
+    else if (argument == "--iosurface") iosurface = true;
     else if (argument == "--help" || argument == "-h") {
       std::printf("effect_soak [--mode steady|churn|ring|shared|recover] [--frames N] [--sample N]\n"
                   "            [--width W] [--height H] [--engines N] [--external-drive]\n"
-                  "            [--recreate-every N] [--recover-every N] [--test-pattern]\n"
+                  "            [--recreate-every N] [--recover-every N] [--test-pattern] [--iosurface]\n"
                   "            [--null-output] [--repeat] [--flush-each] [--sleep-ms N]\n");
       return 0;
     } else {
@@ -189,7 +232,8 @@ int main(int argc, char** argv) {
     device->releaseCurrent();
     std::vector<Slot> slots(static_cast<size_t>(engines));
     for (int index = 0; index < engines; ++index) {
-      if (!makeSlot(slots[static_cast<size_t>(index)], device, index, externalDrive, width, height)) {
+      if (!makeSlot(slots[static_cast<size_t>(index)], device, index, externalDrive, width, height,
+            iosurface)) {
         std::fprintf(stderr, "effect_soak: shared engine %d could not start\n", index);
         return 1;
       }
@@ -197,7 +241,9 @@ int main(int argc, char** argv) {
     double baseline = 0.0;
     for (int frame = 1; frame <= frames; ++frame) {
       for (int index = 0; index < engines; ++index) {
-        if (slots[static_cast<size_t>(index)].engine->execute() != coral::EffectResult::Success) {
+        Slot& slot = slots[static_cast<size_t>(index)];
+        if (!slot.submit(frame) ||
+            slot.engine->execute() != coral::EffectResult::Success) {
           std::fprintf(stderr, "effect_soak: shared engine %d failed at frame %d: %s\n", index,
             frame, slots[static_cast<size_t>(index)].engine->diagnostics().c_str());
           return 1;
@@ -207,7 +253,7 @@ int main(int argc, char** argv) {
         const size_t victim = static_cast<size_t>(frame / recreateEvery) % slots.size();
         slots[victim].engine->stop();
         slots[victim] = Slot{};
-        if (!makeSlot(slots[victim], device, frame, externalDrive, width, height)) {
+        if (!makeSlot(slots[victim], device, frame, externalDrive, width, height, iosurface)) {
           std::fprintf(stderr, "effect_soak: shared engine recreation failed at frame %d\n", frame);
           return 1;
         }
@@ -230,7 +276,7 @@ int main(int argc, char** argv) {
 
   if (mode == "recover") {
     Slot slot;
-    if (!makeSlot(slot, nullptr, 0, false, width, height)) {
+    if (!makeSlot(slot, nullptr, 0, false, width, height, false)) {
       std::fprintf(stderr, "effect_soak: the recovering engine could not start\n");
       return 1;
     }
