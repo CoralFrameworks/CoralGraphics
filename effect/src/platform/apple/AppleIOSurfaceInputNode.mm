@@ -391,10 +391,12 @@ private:
     mImportedFormat = queued.format;
     mImportedVersion = queued.version;
     mZeroCopy = true;
-    // The cache owns the wrapper from here on; it is released with the runtime or evicted in LRU
-    // order below. The IOSurface is retained by the texture, so the wrapper stays valid while the
-    // decoder recycles the same buffer.
-    if (mImportCache.size() >= 48) {
+    // Keep only the small set of surfaces VideoToolbox is currently rotating through. Every cached
+    // MTLTexture keeps its IOSurface at use-count > 0, which freezes a slot in the decoder's
+    // CVPixelBufferPool; a 48-entry cache made the pool allocate a fresh surface instead of reusing
+    // one. Four entries cover the normal decode/convert/present depth while letting the pool recycle
+    // everything older; evicted wrappers are retired until the submission that sampled them finishes.
+    if (mImportCache.size() >= 4) {
       for (auto it = mImportCache.begin(); it != mImportCache.end();) {
         if (it->first == queued.surface) {
           ++it;
