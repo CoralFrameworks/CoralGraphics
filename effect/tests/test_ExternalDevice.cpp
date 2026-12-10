@@ -33,6 +33,8 @@
 #include <coral/effect/NullOutputNode.h>
 #include <coral/effect/ReadbackOutputNode.h>
 #include <coral/effect/TestPatternInputNode.h>
+
+#include <coral/backend/TestHooks.h>
 #include <coral/effect/TextureOutputNode.h>
 
 #include <coral/gpu/Surface.h>
@@ -315,6 +317,73 @@ TEST(EffectExternalDrive, MultipleEnginesOnOneDeviceDoNotGrowTheProcess) {
   EXPECT_LT(growthMiB, 16.0)
     << "three external-drive engines grew the process by " << growthMiB
     << " MiB over 8k frames; the caller thread's autorelease pool is not drained";
+  for (const auto& engine : engines) engine->stop();
+}
+
+TEST(EffectExternalDrive, InjectedDeviceLossRecoversEveryEngineOnASharedDevice) {
+  auto host = graphics::gpu::Surface::make(kSize, kSize);
+  if (host == nullptr) GTEST_SKIP() << "no GPU device is available in this session";
+  backend::Device* const device = host->device();
+  ASSERT_NE(device, nullptr);
+  device->releaseCurrent();
+
+  const auto makeEngine = [&]() -> std::shared_ptr<EffectEngine> {
+    EffectEngineConfig config = externalConfig(device);
+    config.externalDrive = true;
+    auto engine = EffectEngine::create(config);
+    if (engine == nullptr) return nullptr;
+    const auto input = coral::TestPatternInputNode::create(kSize, kSize);
+    const auto pass = engine->createEffectNode("loss-pass");
+    const auto output = coral::NullOutputNode::create();
+    if (input == nullptr || pass == nullptr || output == nullptr ||
+        pass->setShader(solidRedShader()) != EffectResult::Success ||
+        engine->attach(input) != EffectResult::Success ||
+        engine->attach(output) != EffectResult::Success ||
+        engine->connect(input, pass) != EffectResult::Success ||
+        engine->connect(pass, output) != EffectResult::Success ||
+        engine->setOutput(output) != EffectResult::Success ||
+        engine->start() != EffectResult::Success) {
+      return nullptr;
+    }
+    return engine;
+  };
+
+  std::vector<std::shared_ptr<EffectEngine>> engines;
+  for (int index = 0; index < 3; ++index) {
+    const auto engine = makeEngine();
+    if (engine == nullptr) GTEST_SKIP() << "the shared-device engines could not start";
+    engines.push_back(engine);
+  }
+  ASSERT_TRUE(engines.front()->isRunning());
+
+  // One engine loses the device at its output boundary. Its execute() must recover and retry, and the
+  // two engines that share the device must keep running untouched.
+  backend::test::failNextFrameAcquires(1);
+  EXPECT_EQ(engines[0]->execute(), EffectResult::Success) << engines[0]->diagnostics();
+  for (size_t index = 1; index < engines.size(); ++index) {
+    EXPECT_EQ(engines[index]->execute(), EffectResult::Success) << engines[index]->diagnostics();
+    EXPECT_TRUE(engines[index]->isRunning());
+  }
+
+  // every engine loses once, repeatedly. Arming one failure per execute is deliberate: the retry of a
+  // recovered frame runs the output boundary again, and a second armed failure would make that retry
+  // fail instead of proving the recovery.
+  for (int round = 0; round < 100; ++round) {
+    for (const auto& engine : engines) {
+      backend::test::failNextFrameAcquires(1);
+      ASSERT_EQ(engine->execute(), EffectResult::Success) << "round " << round << ": " << engine->diagnostics();
+      ASSERT_TRUE(engine->isRunning());
+    }
+  }
+
+  // The shared device itself survived all of it: a new engine can still use it.
+  backend::test::clearDeviceLossInjection();
+  const auto extra = makeEngine();
+  EXPECT_NE(extra, nullptr) << "the shared device did not survive the injected losses";
+  if (extra != nullptr) {
+    EXPECT_EQ(extra->execute(), EffectResult::Success) << extra->diagnostics();
+    extra->stop();
+  }
   for (const auto& engine : engines) engine->stop();
 }
 
