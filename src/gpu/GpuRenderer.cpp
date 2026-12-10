@@ -2065,51 +2065,68 @@ void GpuRenderer::releaseImagePlacement(ImagePlacement& placement) noexcept {
 }
 
 void GpuRenderer::evictImagePlacements() {
-  // 256 MB of decoded-video textures is far more than a preview needs and small enough that a
-  // streaming producer cannot exhaust the GPU's device memory. The page atlases are bounded
-  // separately by kImageAtlasPageBudget.
-  constexpr size_t kBudgetBytes = 256u * 1024u * 1024u;
+  // One 256 MB budget makes decoded-video frames and text runs share a single cache, but they have very
+  // different lifetimes and sizes. A player overlay that repaints a timecode creates one small bitmap per
+  // frame; with the old budget it accumulated ~250 MB of one-off textures before the first eviction. Keep
+  // video-sized images on the large budget and give the small ones (text runs, icons, badges) their own.
+  // Page atlases are bounded separately by kImageAtlasPageBudget.
+  constexpr size_t kLargeBudgetBytes = 256u * 1024u * 1024u;
+  constexpr size_t kSmallBudgetBytes = 16u * 1024u * 1024u;
+  constexpr size_t kSmallImageBytes = 256u * 1024u;
   constexpr uint64_t kFrameGuard = 8;
-  size_t ownTextureBytes = 0;
+
+  size_t smallBytes = 0;
+  size_t largeBytes = 0;
   for (const auto& [hash, placement]: mImagePlacements) {
-    if (!placement.inPage && placement.texture.valid()) {
-      ownTextureBytes += static_cast<size_t>(placement.width) * placement.height * 4u;
-    }
+    if (placement.inPage || !placement.texture.valid()) continue;
+    const size_t bytes = static_cast<size_t>(placement.width) * placement.height * 4u;
+    if (bytes <= kSmallImageBytes) smallBytes += bytes;
+    else largeBytes += bytes;
   }
-  if (ownTextureBytes <= kBudgetBytes) {
-    return;
-  }
+  if (smallBytes <= kSmallBudgetBytes && largeBytes <= kLargeBudgetBytes) return;
+
   struct Candidate {
     uint64_t hash;
     uint64_t lastUsedFrame;
     size_t bytes;
   };
-  std::vector<Candidate> candidates;
-  for (const auto& [hash, placement]: mImagePlacements) {
-    if (placement.inPage || !placement.texture.valid()) continue;
-    if (mFrameNumber - placement.lastUsedFrame < kFrameGuard) continue;
-    candidates.push_back({ hash, placement.lastUsedFrame,
-      static_cast<size_t>(placement.width) * placement.height * 4u });
-  }
-  std::sort(candidates.begin(), candidates.end(),
-    [](const Candidate& left, const Candidate& right) {
-      return left.lastUsedFrame < right.lastUsedFrame;
-    });
-  size_t evictedBytes = 0;
-  size_t evictedCount = 0;
-  for (const Candidate& candidate: candidates) {
-    if (ownTextureBytes - evictedBytes <= kBudgetBytes * 3u / 4u) break;
-    const auto found = mImagePlacements.find(candidate.hash);
-    if (found == mImagePlacements.end()) continue;
-    releaseImagePlacement(found->second);
-    mImagePlacements.erase(found);
-    evictedBytes += candidate.bytes;
-    ++evictedCount;
-  }
-  if (evictedCount > 0) {
-    MINILOG_DEBUG("image placements evicted: {} ({} MiB), {} MiB in use", evictedCount,
-      evictedBytes / (1024u * 1024u), (ownTextureBytes - evictedBytes) / (1024u * 1024u));
-  }
+
+  // Evict the least recently used entries of one size class down to 3/4 of its budget. Recently used
+  // images (icons on screen, the current frame's text) are inside the frame guard and stay.
+  const auto trim = [&](const bool small, size_t& bytesInUse, const size_t budget) {
+    if (bytesInUse <= budget) return;
+    std::vector<Candidate> candidates;
+    for (const auto& [hash, placement]: mImagePlacements) {
+      if (placement.inPage || !placement.texture.valid()) continue;
+      const size_t bytes = static_cast<size_t>(placement.width) * placement.height * 4u;
+      if ((bytes <= kSmallImageBytes) != small) continue;
+      if (mFrameNumber - placement.lastUsedFrame < kFrameGuard) continue;
+      candidates.push_back({ hash, placement.lastUsedFrame, bytes });
+    }
+    std::sort(candidates.begin(), candidates.end(),
+      [](const Candidate& left, const Candidate& right) {
+        return left.lastUsedFrame < right.lastUsedFrame;
+      });
+    size_t evictedBytes = 0;
+    size_t evictedCount = 0;
+    for (const Candidate& candidate: candidates) {
+      if (bytesInUse - evictedBytes <= budget * 3u / 4u) break;
+      const auto found = mImagePlacements.find(candidate.hash);
+      if (found == mImagePlacements.end()) continue;
+      releaseImagePlacement(found->second);
+      mImagePlacements.erase(found);
+      evictedBytes += candidate.bytes;
+      ++evictedCount;
+    }
+    bytesInUse = bytesInUse >= evictedBytes ? bytesInUse - evictedBytes : 0;
+    if (evictedCount > 0) {
+      MINILOG_DEBUG("image placements evicted: {} ({} MiB), {} MiB in use ({} class)", evictedCount,
+        evictedBytes / (1024u * 1024u), bytesInUse / (1024u * 1024u), small ? "small" : "large");
+    }
+  };
+
+  trim(true, smallBytes, kSmallBudgetBytes);
+  trim(false, largeBytes, kLargeBudgetBytes);
 }
 
 backend::DescriptorSetHandle GpuRenderer::externalSetFor(const backend::TextureHandle texture,
