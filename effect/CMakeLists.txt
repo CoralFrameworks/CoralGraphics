@@ -367,6 +367,19 @@ if (CORAL_BUILD_TESTS)
 
   # The header-level benchmark stays with the module: it measures the engine itself rather than
   # demonstrating it, and the example project builds its own user-facing benchmark from the public API.
+  # Manual soak for the Apple IOSurface nodes and the render thread's per-frame memory. Run it after a
+  # change to the engine loop, the input/output runtime or the Metal backend, and watch the printed
+  # footprint slope. Not a ctest: a 100k-frame run is minutes, not a gate.
+  add_executable(effect_soak benchmarks/effect_soak.cpp)
+  target_include_directories(effect_soak PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(effect_soak PRIVATE coral-graphics)
+  if (APPLE)
+    find_library(IOSURFACE_FRAMEWORK IOSurface REQUIRED)
+    find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+    target_link_libraries(effect_soak PRIVATE ${IOSURFACE_FRAMEWORK} ${COREFOUNDATION_FRAMEWORK})
+  endif ()
+  set_target_properties(effect_soak PROPERTIES FOLDER Benchmarks)
+
   add_executable(effect_hdr_benchmark benchmarks/effect_hdr_benchmark.cpp)
 # The benchmark includes the effect public headers directly; the framework target does not publish the
 # effect include root, because effect is merged into the archive rather than part of the facade.
