@@ -30,11 +30,14 @@
 
 #include <coral/effect/EffectEngine.h>
 #include <coral/effect/EffectPassNode.h>
+#include <coral/effect/NullOutputNode.h>
 #include <coral/effect/ReadbackOutputNode.h>
 #include <coral/effect/TestPatternInputNode.h>
 #include <coral/effect/TextureOutputNode.h>
 
 #include <coral/gpu/Surface.h>
+
+#include <mach/mach.h>
 
 #include <gtest/gtest.h>
 
@@ -242,3 +245,77 @@ TEST(EffectExternalDevice, RendersThroughACallerOwnedDevice) {
   second.reset();
   host.reset();
 }
+
+#if defined(__APPLE__)
+
+namespace {
+
+uint64_t footprintBytes() {
+  task_vm_info_data_t info{};
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
+    return 0;
+  }
+  return static_cast<uint64_t>(info.phys_footprint);
+}
+
+} // namespace
+
+// Model B on the Metal backend: several engines share one device and the caller drives execute().
+// The caller's thread is not guaranteed to have a run loop, so the engine must drain Metal's
+// autoreleased frame objects itself. Before that, three engines leaked about 1.2 KiB/frame each.
+TEST(EffectExternalDrive, MultipleEnginesOnOneDeviceDoNotGrowTheProcess) {
+  auto host = graphics::gpu::Surface::make(kSize, kSize);
+  if (host == nullptr) GTEST_SKIP() << "no GPU device is available in this session";
+  backend::Device* const device = host->device();
+  ASSERT_NE(device, nullptr);
+  device->releaseCurrent();
+
+  const auto makeEngine = [&]() -> std::shared_ptr<EffectEngine> {
+    EffectEngineConfig config = externalConfig(device);
+    config.externalDrive = true;
+    auto engine = EffectEngine::create(config);
+    if (engine == nullptr) return nullptr;
+    const auto input = coral::TestPatternInputNode::create(kSize, kSize);
+    const auto pass = engine->createEffectNode("shared-pass");
+    const auto output = coral::NullOutputNode::create();
+    if (input == nullptr || pass == nullptr || output == nullptr) return nullptr;
+    if (pass->setShader(solidRedShader()) != EffectResult::Success) return nullptr;
+    if (engine->attach(input) != EffectResult::Success ||
+        engine->attach(output) != EffectResult::Success ||
+        engine->connect(input, pass) != EffectResult::Success ||
+        engine->connect(pass, output) != EffectResult::Success ||
+        engine->setOutput(output) != EffectResult::Success ||
+        engine->start() != EffectResult::Success) {
+      return nullptr;
+    }
+    return engine;
+  };
+
+  std::vector<std::shared_ptr<EffectEngine>> engines;
+  for (int index = 0; index < 3; ++index) {
+    const auto engine = makeEngine();
+    if (engine == nullptr) GTEST_SKIP() << "the shared-device engines could not start";
+    engines.push_back(engine);
+  }
+  const auto frame = [&]() {
+    for (const auto& engine : engines) {
+      if (engine->execute() != EffectResult::Success) return false;
+    }
+    return true;
+  };
+
+  for (int warmup = 0; warmup < 500; ++warmup) ASSERT_TRUE(frame());
+  const uint64_t baseline = footprintBytes();
+  for (int index = 500; index < 8500; ++index) ASSERT_TRUE(frame());
+  for (const auto& engine : engines) engine->flushAndWait();
+  const uint64_t end = footprintBytes();
+  const double growthMiB = static_cast<double>(static_cast<int64_t>(end) -
+    static_cast<int64_t>(baseline)) / (1024.0 * 1024.0);
+  EXPECT_LT(growthMiB, 16.0)
+    << "three external-drive engines grew the process by " << growthMiB
+    << " MiB over 8k frames; the caller thread's autorelease pool is not drained";
+  for (const auto& engine : engines) engine->stop();
+}
+
+#endif // defined(__APPLE__)

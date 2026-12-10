@@ -750,6 +750,15 @@ EffectResult EngineImpl::execute(std::shared_ptr<Fence>* const frameFence) {
   if (!isRunning()) return EffectResult::NotRunning;
 
   if (mConfig.externalDrive) {
+#if defined(__APPLE__)
+    // Model B executes on the caller's thread. That thread may be a custom render thread with no run
+    // loop, exactly like the engine's own thread; Metal's autoreleased frame objects would otherwise
+    // accumulate per execute().
+    struct PerExecutePool {
+      void* token = objc_autoreleasePoolPush();
+      ~PerExecutePool() { objc_autoreleasePoolPop(token); }
+    } executePool;
+#endif
     processCommandsExternal();
     if (mPaused.load(std::memory_order_acquire)) return EffectResult::Success;
     std::string error;
