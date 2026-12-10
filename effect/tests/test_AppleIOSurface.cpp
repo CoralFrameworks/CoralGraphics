@@ -30,6 +30,8 @@
 #include <coral/effect/platform/apple/AppleIOSurfaceOutputNode.h>
 
 #include <IOSurface/IOSurfaceRef.h>
+
+#include <mach/mach.h>
 #include <TargetConditionals.h>
 
 #include <gtest/gtest.h>
@@ -483,3 +485,86 @@ TEST(AppleIOSurface, OutputRefusesASizeThatDoesNotMatchTheSurface) {
 }
 
 } // namespace
+
+// ==================================================================================================
+// Render-thread memory
+// ==================================================================================================
+//
+// The graph runs on its own render thread, which has no run loop to drain Metal's autoreleased objects.
+// Without a per-frame autorelease pool every execute() left a little per-frame garbage behind: a steady
+// 320x180 graph grew the process by roughly 1.2 KiB per frame (~24 MiB over 20k frames). OpenGL does not
+// autorelease, so this is a Metal-only regression guard.
+
+namespace {
+
+uint64_t currentFootprint() {
+  task_vm_info_data_t info{};
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
+    return 0;
+  }
+  return static_cast<uint64_t>(info.phys_footprint);
+}
+
+} // namespace
+
+TEST(AppleIOSurfaceMetalTest, SteadyFramesDoNotGrowTheProcess) {
+  const auto source = TestSurface::create(320, 180);
+  const auto destination = TestSurface::create(320, 180);
+  ASSERT_NE(source, nullptr);
+  ASSERT_NE(destination, nullptr);
+  source->fill(0, 0, 255, 255);
+
+  coral::EffectEngineConfig configuration;
+  configuration.backend = EffectBackend::Metal;
+  configuration.renderWidth = 320;
+  configuration.renderHeight = 180;
+  configuration.renderMode = EffectRenderMode::Manual;
+  configuration.timeBase = 60;
+  configuration.maxFramesInFlight = 2;
+  configuration.framePoolBudgetBytes = 16u * 1024u * 1024u;
+  const auto engine = EffectEngine::create(configuration);
+  ASSERT_NE(engine, nullptr);
+
+  const auto input = AppleIOSurfaceInputNode::create(source->surface(), 320, 180, EffectPixelFormat::BGRA8);
+  const auto pass = engine->createEffectNode("pass");
+  const auto output = AppleIOSurfaceOutputNode::create(destination->surface(), 320, 180,
+          EffectPixelFormat::BGRA8);
+  ASSERT_NE(input, nullptr);
+  ASSERT_NE(pass, nullptr);
+  ASSERT_NE(output, nullptr);
+  ASSERT_EQ(EffectResult::Success, pass->setShader(passthroughShader()));
+  ASSERT_EQ(EffectResult::Success, engine->attach(input));
+  ASSERT_EQ(EffectResult::Success, engine->attach(output));
+  ASSERT_EQ(EffectResult::Success, engine->connect(input, pass));
+  ASSERT_EQ(EffectResult::Success, engine->connect(pass, output));
+  ASSERT_EQ(EffectResult::Success, engine->setOutput(output));
+  startOrSkip(engine);
+
+  const auto frame = [&engine, &input, &source](const int index) {
+    EffectResult submitted = input->submit(source->surface(), 320, 180, EffectPixelFormat::BGRA8,
+            RenderTime::fromTicks(index, 60));
+    if (submitted == EffectResult::Busy) {
+      engine->flushAndWait();
+      submitted = input->submit(source->surface(), 320, 180, EffectPixelFormat::BGRA8,
+              RenderTime::fromTicks(index, 60));
+    }
+    if (submitted != EffectResult::Success) return false;
+    return engine->execute() == EffectResult::Success;
+  };
+
+  for (int warmup = 0; warmup < 500; ++warmup) ASSERT_TRUE(frame(warmup));
+  engine->flushAndWait();
+  const uint64_t baseline = currentFootprint();
+  for (int index = 500; index < 20500; ++index) {
+    ASSERT_TRUE(frame(index)) << engine->diagnostics();
+  }
+  engine->flushAndWait();
+  const uint64_t end = currentFootprint();
+  const double growthMiB = static_cast<double>(static_cast<int64_t>(end) -
+    static_cast<int64_t>(baseline)) / (1024.0 * 1024.0);
+  EXPECT_LT(growthMiB, 16.0)
+    << "20k steady Metal frames grew the process by " << growthMiB
+    << " MiB; the render thread is not draining its autorelease pool";
+  engine->stop();
+}

@@ -51,6 +51,11 @@
 
 #include <utility>
 
+#if defined(__APPLE__)
+extern "C" void* objc_autoreleasePoolPush(void);
+extern "C" void objc_autoreleasePoolPop(void*);
+#endif
+
 namespace coral {
 
 namespace detail {
@@ -1288,7 +1293,21 @@ void EngineImpl::renderLoop() {
   auto nextFrame = std::chrono::steady_clock::now();
   auto lastFrameTime = std::chrono::steady_clock::time_point{};
 
+#if defined(__APPLE__)
+  // Metal returns autoreleased objects from nearly every call (encoders, descriptors, command
+  // buffers). A render thread has no run loop to drain them, so each frame's garbage accumulated until
+  // the engine stopped -- ~1.2 KiB/frame in a steady graph on Metal. The UI render thread drains a pool
+  // per frame for the same reason; do it here around one iteration of the loop.
+  struct PerIterationPool {
+    void* token = objc_autoreleasePoolPush();
+    ~PerIterationPool() { objc_autoreleasePoolPop(token); }
+  };
+#endif
+
   for (;;) {
+#if defined(__APPLE__)
+    PerIterationPool iterationPool;
+#endif
     std::deque<Command> commands;
     {
       std::unique_lock<std::mutex> lock(mThreadMutex);
