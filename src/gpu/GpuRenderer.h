@@ -1224,6 +1224,7 @@ private:
    * flight on the GPU may sample it.
    */
   void evictImagePlacements();
+  void evictExternalImageSets();
 
   /**
    * Records the upload of every bitmap this frame placed whose pixels are not yet in a texture.
@@ -1927,7 +1928,11 @@ private:
    * Distinct from `mImagePlacements`, which is keyed on pixels: an external texture has no pixels on
    * this side, and two frames that name the same view must find the same set.
    */
-  std::unordered_map<uint64_t, backend::DescriptorSetHandle> mExternalImageSets;
+  struct ExternalImageSet {
+    backend::DescriptorSetHandle set;
+    uint64_t lastUsedFrame = 0;
+  };
+  std::unordered_map<uint64_t, ExternalImageSet> mExternalImageSets;
 
   /**
    * Field atlases, pooled by extent -- see `FieldAtlas` for why they are pooled, why the key is a size, and why nothing

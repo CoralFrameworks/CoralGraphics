@@ -2134,7 +2134,8 @@ backend::DescriptorSetHandle GpuRenderer::externalSetFor(const backend::TextureH
   const uint64_t key = view.valid() ? view.value() : texture.value();
   const auto found = mExternalImageSets.find(key);
   if (found != mExternalImageSets.end()) {
-    return found->second;
+    found->second.lastUsedFrame = mFrameNumber;
+    return found->second.set;
   }
   backend::DescriptorSetHandle set = backend::DescriptorSetHandle::invalid();
   if (!backend::isSuccess(mDevice->createDescriptorSet(mQuadSetLayout, &set))) {
@@ -2163,13 +2164,46 @@ backend::DescriptorSetHandle GpuRenderer::externalSetFor(const backend::TextureH
     mDevice->destroyDescriptorSet(set);
     return backend::DescriptorSetHandle::invalid();
   }
-  mExternalImageSets.emplace(key, set);
+  mExternalImageSets.emplace(key, ExternalImageSet{ set, mFrameNumber });
   return set;
+}
+
+void GpuRenderer::evictExternalImageSets() {
+  // One entry per distinct external view. A video producer can import a fresh view per frame, and a
+  // resize or a new ring creates a fresh set too; keeping them until renderer shutdown let a long
+  // preview retain every descriptor set (and whatever the backend keeps alive behind it). Reuse still
+  // hits for the current ring because the entry's lastUsedFrame is refreshed on every use.
+  constexpr size_t kMaxSets = 256;
+  constexpr uint64_t kKeepFrames = 120;
+  for (auto iterator = mExternalImageSets.begin(); iterator != mExternalImageSets.end();) {
+    const bool stale = mFrameNumber - iterator->second.lastUsedFrame >= kKeepFrames;
+    if (stale) {
+      if (iterator->second.set.valid()) mDevice->destroyDescriptorSet(iterator->second.set);
+      iterator = mExternalImageSets.erase(iterator);
+    } else {
+      ++iterator;
+    }
+  }
+  if (mExternalImageSets.size() <= kMaxSets) return;
+  std::vector<std::pair<uint64_t, uint64_t>> candidates;
+  candidates.reserve(mExternalImageSets.size());
+  for (const auto& [key, entry]: mExternalImageSets) {
+    if (mFrameNumber - entry.lastUsedFrame >= 8) candidates.emplace_back(entry.lastUsedFrame, key);
+  }
+  std::sort(candidates.begin(), candidates.end());
+  for (const auto& [lastUsed, key]: candidates) {
+    if (mExternalImageSets.size() <= kMaxSets * 3u / 4u) break;
+    const auto found = mExternalImageSets.find(key);
+    if (found == mExternalImageSets.end()) continue;
+    if (found->second.set.valid()) mDevice->destroyDescriptorSet(found->second.set);
+    mExternalImageSets.erase(found);
+  }
 }
 
 void GpuRenderer::placeImages(Frame& frame, const std::vector<Bitmap>& images) {
   ++mFrameNumber;
   evictImagePlacements();
+  evictExternalImageSets();
   const DrawList& list = *frame.list;
   for (Frame::PlacedImage& previous: frame.images) {
     if (previous.patternSet.valid()) mDevice->destroyDescriptorSet(previous.patternSet);
@@ -4113,9 +4147,9 @@ void GpuRenderer::destroyResources() noexcept {
     mCommandBuffer = nullptr;
   }
   // Before the set layouts below: every cached external set is created against `mQuadSetLayout`.
-  for (const auto& [key, set]: mExternalImageSets) {
+  for (const auto& [key, entry]: mExternalImageSets) {
     (void) key;
-    if (set.valid()) mDevice->destroyDescriptorSet(set);
+    if (entry.set.valid()) mDevice->destroyDescriptorSet(entry.set);
   }
   mExternalImageSets.clear();
   if (mUploadCommandBuffer != nullptr) {
