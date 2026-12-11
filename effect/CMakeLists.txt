@@ -207,35 +207,57 @@ if (APPLE)
 endif ()
 
 # ==================================================================================================
-# Linux X11 platform target
+# Linux X11 and Wayland platform targets
 # ==================================================================================================
 if (LINUX)
-  find_package(X11 REQUIRED)
-  add_library(effect_x11 OBJECT
-      include/coral/effect/platform/linux/LinuxX11OutputNode.h
-      src/platform/linux/LinuxX11OutputNode.cpp
-  )
-  target_include_directories(effect_x11
-      PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}>
-      PUBLIC $<INSTALL_INTERFACE:include>
-      PRIVATE ${PRIVATE_HDR_DIR} ${SRC_DIR} ${SRC_DIR}/effect ${X11_INCLUDE_DIR}
-  )
-  target_link_libraries(effect_x11 PUBLIC ${TARGET} ${X11_LIBRARIES})
-  set_target_properties(effect_x11 PROPERTIES FOLDER Libs)
+  # X11 and Wayland are alternative window systems, exactly as they are for CoralUI's Linux window
+  # backends: the X11 node is built when its development headers are present, the Wayland node when
+  # pkg-config finds the client libraries, and either one is enough for the effect engine (the
+  # graphics facade links effect_x11 first when both exist). Neither is required for a headless
+  # build - CI, a minimal container and the offscreen raster tests have no window system at all.
+  # Requiring either package failed the whole configure, application included, on a dependency the
+  # product only uses on that particular desktop.
+  find_package(X11 QUIET)
+  if (X11_FOUND)
+    add_library(effect_x11 OBJECT
+        include/coral/effect/platform/linux/LinuxX11OutputNode.h
+        src/platform/linux/LinuxX11OutputNode.cpp
+    )
+    target_include_directories(effect_x11
+        PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}>
+        PUBLIC $<INSTALL_INTERFACE:include>
+        PRIVATE ${PRIVATE_HDR_DIR} ${SRC_DIR} ${SRC_DIR}/effect ${X11_INCLUDE_DIR}
+    )
+    target_link_libraries(effect_x11 PUBLIC ${TARGET} ${X11_LIBRARIES})
+    set_target_properties(effect_x11 PROPERTIES FOLDER Libs)
+  else ()
+    message(STATUS
+        "CoralGraphics: X11 development files not found; the effect X11 output node is off")
+  endif ()
 
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(WAYLAND REQUIRED wayland-client wayland-egl)
-  add_library(effect_wayland OBJECT
-      include/coral/effect/platform/linux/LinuxWaylandOutputNode.h
-      src/platform/linux/LinuxWaylandOutputNode.cpp
-  )
-  target_include_directories(effect_wayland
-      PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}>
-      PUBLIC $<INSTALL_INTERFACE:include>
-      PRIVATE ${PRIVATE_HDR_DIR} ${SRC_DIR} ${SRC_DIR}/effect ${WAYLAND_INCLUDE_DIRS}
-  )
-  target_link_libraries(effect_wayland PUBLIC ${TARGET} ${WAYLAND_LIBRARIES})
-  set_target_properties(effect_wayland PROPERTIES FOLDER Libs)
+  # The Wayland presentation node needs libwayland-client/libwayland-egl and their headers. A
+  # workstation without them (the common case: X11 headers only) presents through X11/XWayland;
+  # a Wayland-only desktop builds this node instead.
+  find_package(PkgConfig QUIET)
+  if (PkgConfig_FOUND)
+    pkg_check_modules(WAYLAND QUIET wayland-client wayland-egl)
+  endif ()
+  if (WAYLAND_FOUND)
+    add_library(effect_wayland OBJECT
+        include/coral/effect/platform/linux/LinuxWaylandOutputNode.h
+        src/platform/linux/LinuxWaylandOutputNode.cpp
+    )
+    target_include_directories(effect_wayland
+        PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}>
+        PUBLIC $<INSTALL_INTERFACE:include>
+        PRIVATE ${PRIVATE_HDR_DIR} ${SRC_DIR} ${SRC_DIR}/effect ${WAYLAND_INCLUDE_DIRS}
+    )
+    target_link_libraries(effect_wayland PUBLIC ${TARGET} ${WAYLAND_LIBRARIES})
+    set_target_properties(effect_wayland PROPERTIES FOLDER Libs)
+  else ()
+    message(STATUS
+        "CoralGraphics: wayland-client/wayland-egl not found; the effect Wayland output node is off")
+  endif ()
 endif ()
 
 # ==================================================================================================
