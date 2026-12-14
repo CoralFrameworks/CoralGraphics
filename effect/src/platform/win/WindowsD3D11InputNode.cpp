@@ -886,7 +886,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   EffectPixelFormat mFormat = EffectPixelFormat::RGBA8;
 };
 
-} // namespace
+} // namespace anonymous
 
 WindowsD3D11InputNode::WindowsD3D11InputNode(ID3D11Texture2D* const texture, const uint32_t width,
                                              const uint32_t height, const EffectPixelFormat format,

@@ -174,7 +174,7 @@ private:
   uint32_t mVersion = 0;
 };
 
-} // namespace
+} // namespace anonymous
 
 ExternalTextureInputNode::ExternalTextureInputNode(const uint32_t width, const uint32_t height,
                                                    const EffectPixelFormat format)

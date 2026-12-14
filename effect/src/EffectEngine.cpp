@@ -1584,7 +1584,7 @@ std::shared_ptr<EffectEngine> EffectEngine::create(const EffectBackend backend, 
 namespace {
 std::mutex gGraphObserverMutex;
 EffectEngine::GraphCallObserver gGraphObserver;
-} // namespace
+} // namespace anonymous
 
 void EffectEngine::setGraphCallObserver(GraphCallObserver observer) {
   const std::lock_guard<std::mutex> lock(gGraphObserverMutex);
@@ -1600,7 +1600,7 @@ void notifyGraphCall(const EffectEngine::GraphCall call) {
   }
   if (observer) observer(call);
 }
-} // namespace
+} // namespace anonymous
 
 EffectResult EffectEngine::attach(const std::shared_ptr<EffectNode>& node) {
   notifyGraphCall(GraphCall::Attach);

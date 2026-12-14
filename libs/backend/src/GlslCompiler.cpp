@@ -415,7 +415,7 @@ void writeCacheFile(const uint64_t key, const std::vector<uint32_t>& words) {
   }
 }
 
-} // namespace
+} // namespace anonymous
 
 /** @return the `#version` value in @p source, or 0 when there is none. */
 uint32_t findVersionDirective(const std::string& source, std::string* outLine) {

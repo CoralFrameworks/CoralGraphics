@@ -343,7 +343,7 @@ private:
   uint32_t mTextureHeight = 0;
 };
 
-} // namespace
+} // namespace anonymous
 
 VideoFrameInputNode::VideoFrameInputNode(const uint32_t width, const uint32_t height, const uint32_t queueDepth)
         : EffectInputNode(),

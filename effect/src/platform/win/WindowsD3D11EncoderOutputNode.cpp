@@ -45,7 +45,7 @@ namespace {
 using Microsoft::WRL::ComPtr;
 using detail::FrameView;
 
-} // namespace
+} // namespace anonymous
 
 struct WindowsD3D11EncoderOutputNode::State {
   ComPtr<ID3D11Device> device;
@@ -164,7 +164,7 @@ private:
   std::shared_ptr<WindowsD3D11EncoderOutputNode::State> mState;
 };
 
-} // namespace
+} // namespace anonymous
 
 WindowsD3D11EncoderOutputNode::WindowsD3D11EncoderOutputNode(void* d3d11Device, const uint32_t width,
   const uint32_t height)

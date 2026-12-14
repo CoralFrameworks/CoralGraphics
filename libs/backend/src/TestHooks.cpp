@@ -24,7 +24,7 @@ namespace {
 
 std::atomic<int> gInjectedFrameFailures{ 0 };
 
-} // namespace
+} // namespace anonymous
 
 void failNextFrameAcquires(const int count) noexcept {
   gInjectedFrameFailures.store(count < 0 ? 0 : count, std::memory_order_relaxed);

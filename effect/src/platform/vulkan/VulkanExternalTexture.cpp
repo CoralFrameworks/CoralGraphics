@@ -59,7 +59,7 @@ private:
   std::unordered_map<const VulkanExternalTexture*, Entry> mCache;
 };
 
-} // namespace
+} // namespace anonymous
 
 VulkanExternalTexture::VulkanExternalTexture(void* const image, void* const view,
                                              const uint32_t width, const uint32_t height,

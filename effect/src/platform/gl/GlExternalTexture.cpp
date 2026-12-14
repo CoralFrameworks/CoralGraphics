@@ -70,7 +70,7 @@ private:
   std::unordered_map<const GlExternalTexture*, Entry> mCache;
 };
 
-} // namespace
+} // namespace anonymous
 
 GlExternalTexture::GlExternalTexture(const uint32_t glTexture, const uint32_t glTarget,
                                      const uint32_t width, const uint32_t height,

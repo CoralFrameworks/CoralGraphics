@@ -607,7 +607,7 @@ private:
   std::chrono::steady_clock::time_point mLastPresent {};
 };
 
-} // namespace
+} // namespace anonymous
 
 WindowsSwapChainOutputNode::WindowsSwapChainOutputNode(HWND window)
         : EffectOutputNode(),

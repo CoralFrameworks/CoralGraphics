@@ -83,7 +83,7 @@ private:
   uint64_t mUploadedVersion = 0;
 };
 
-} // namespace
+} // namespace anonymous
 
 ImageInputNode::ImageInputNode(const uint32_t width, const uint32_t height)
         : EffectInputNode(),
