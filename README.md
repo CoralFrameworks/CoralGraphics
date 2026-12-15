@@ -206,7 +206,9 @@ The effect engine's `WindowsSwapChainOutputNode` has a smaller SDR-only path of 
 swapchain and converts the graph's BT.2020 SDR primaries to the granted Display P3 or sRGB space in
 the present pass; `EffectColorConversion.h` supplies the linear-light primary matrices. The node can
 also request an HDR10 PQ 10-bit swapchain and encode the SDR graph as PQ at the SDR white level with
-static HDR10 metadata (an SDR-in-HDR container); HLG and a true HDR graph/readback are not supported.
+static HDR10 metadata (an SDR-in-HDR container); HLG and a true HDR graph/readback are not supported. On
+the input side, `WindowsD3D11InputNode::setGpuOutputFormat(RGBA16F)` keeps a P010/NV12 HDR surface as
+linear HDR for a later pass instead of tone-mapping it to SDR RGBA8.
 
 ### Display timing and threads
 
