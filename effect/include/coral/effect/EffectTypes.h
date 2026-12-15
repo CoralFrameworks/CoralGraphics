@@ -176,7 +176,9 @@ enum class EffectToneMapMode : uint8_t {
 /**
  * The colour space of a frame or image. sRGB is the default; DisplayP3/BT.2020 are surface data-space
  * hints, not an end-to-end colour-managed pipeline. `Linear` is reserved for a future linear working
- * space and is not used by an automatic conversion today.
+ * space and is not used by an automatic conversion today. `BT2020SDR` is the SDR BT.2020 source hint
+ * consumed by the Windows SDR swapchain output, which converts its primaries to the granted Display P3
+ * or sRGB swapchain space.
  */
 enum class EffectColorSpace : uint8_t {
   SRGB,
@@ -188,6 +190,8 @@ enum class EffectColorSpace : uint8_t {
   BT2020PQ,
   /** HLG: BT.2020 primaries, HLG transfer. */
   BT2020HLG,
+  /** BT.2020 primaries with an SDR transfer; a source hint for SDR display conversion. */
+  BT2020SDR,
 };
 
 /** The type of a declared effect parameter. */

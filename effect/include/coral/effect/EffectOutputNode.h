@@ -107,6 +107,12 @@ struct EffectOutputConfig {
   uint32_t height = 0;
   EffectPixelFormat format = EffectPixelFormat::RGBA8;
   EffectColorSpace colorSpace = EffectColorSpace::SRGB;
+  /**
+   * The colour space of the frame arriving at this output. Most outputs only use `colorSpace`; the
+   * Windows SDR swapchain uses this as the source of its primaries conversion to the granted
+   * Display P3 or sRGB swapchain space. Defaults to sRGB.
+   */
+  EffectColorSpace sourceColorSpace = EffectColorSpace::SRGB;
   EffectScaleMode scaleMode = EffectScaleMode::Stretch;
   /** Colour written outside the content rect in Fit mode; fully transparent by default. */
   EffectColor letterboxColor { 0.0f, 0.0f, 0.0f, 0.0f };

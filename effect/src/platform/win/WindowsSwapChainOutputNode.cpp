@@ -23,14 +23,17 @@
  */
 
 #include <coral/effect/platform/win/WindowsSwapChainOutputNode.h>
+#include <coral/effect/EffectColorConversion.h>
 
 #include "effect/EffectInternal.h"
 #include "effect/EffectRenderCore.h"
 
 #include <algorithm>
 #include <chrono>
+#include <iomanip>
 #include <iterator>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -124,6 +127,47 @@ void buildBlitVertices(const EffectScaleMode mode, const uint32_t sourceWidth, c
   std::copy(std::begin(vertices), std::end(vertices), out);
 }
 
+backend::SwapchainColorSpace requestedSwapchainColorSpace(const EffectOutputConfig& config) {
+  return config.colorSpace == EffectColorSpace::DisplayP3
+           ? backend::SwapchainColorSpace::DisplayP3
+           : backend::SwapchainColorSpace::Srgb;
+}
+
+EffectColorSpace grantedEffectColorSpace(const backend::SwapchainColorSpace colorSpace) {
+  return colorSpace == backend::SwapchainColorSpace::DisplayP3 ? EffectColorSpace::DisplayP3
+                                                               : EffectColorSpace::SRGB;
+}
+
+bool needsColorConversion(const EffectOutputConfig& config) {
+  if (config.sourceColorSpace == EffectColorSpace::BT2020SDR) {
+    return true;
+  }
+  return config.colorSpace == EffectColorSpace::DisplayP3 &&
+         config.sourceColorSpace != EffectColorSpace::DisplayP3;
+}
+
+std::string presentFragmentSource(const EffectColorSpace source, const EffectColorSpace target) {
+  const auto conversion = effectColorConversion(source, target);
+  if (!conversion.linear) {
+    return "  return texture(uInput0, uv);";
+  }
+  const auto row = [&conversion](const int index) {
+    std::ostringstream out;
+    out << std::setprecision(9) << "vec3(" << conversion.rows[index][0] << ", "
+        << conversion.rows[index][1] << ", " << conversion.rows[index][2] << ")";
+    return out.str();
+  };
+  return "  vec4 c = texture(uInput0, uv);\n"
+         "  vec3 rgb = c.rgb;\n"
+         "  vec3 linear = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), "
+         "step(vec3(0.04045), rgb));\n"
+         "  vec3 converted = vec3(dot(linear, " + row(0) + "), dot(linear, " + row(1) +
+         "), dot(linear, " + row(2) + "));\n"
+         "  vec3 encoded = mix(converted * 12.92, 1.055 * pow(max(converted, vec3(0.0)), "
+         "vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), converted));\n"
+         "  return vec4(clamp(encoded, 0.0, 1.0), c.a);";
+}
+
 class WindowsSwapChainRuntime final : public detail::OutputRuntime {
 public:
   explicit WindowsSwapChainRuntime(std::shared_ptr<WindowsSwapChainOutputNode::State> state)
@@ -155,7 +199,10 @@ public:
     return mState->window != nullptr && IsWindow(mState->window) != FALSE;
   }
 
-  bool supportsDirectSurface() const noexcept override { return true; }
+  bool supportsDirectSurface() const noexcept override {
+    const std::lock_guard<std::mutex> lock(mState->mutex);
+    return !needsColorConversion(mState->config);
+  }
 
   bool beginDirectFrame(detail::FrameContext& context, const uint32_t width, const uint32_t height,
                         std::string& error) override {
@@ -169,6 +216,10 @@ public:
       config = mState->config;
     }
     if (!config.present) return false;
+    if (needsColorConversion(config)) {
+      error = "the Win32 output needs its presentation colour conversion";
+      return false;
+    }
     if (mPresentFailed) {
       error = "the Win32 swapchain lost its presentable surface";
       return false;
@@ -481,6 +532,8 @@ public:
     mProgram = nullptr;
     mSnapshot.reset();
     mFormat = backend::PixelFormat::Undefined;
+    mColorSignature = 0;
+    mRequestedSwapchainColorSpace = backend::SwapchainColorSpace::Srgb;
     mDevice = nullptr;
     mOwner = nullptr;
     mFrameAcquired = false;
@@ -489,7 +542,20 @@ public:
 
 private:
   bool ensureSwapchain(backend::Device* device, std::string& error) {
-    if (mState->swapchain.valid()) return true;
+    backend::SwapchainColorSpace requested = backend::SwapchainColorSpace::Srgb;
+    {
+      const std::lock_guard<std::mutex> lock(mState->mutex);
+      requested = requestedSwapchainColorSpace(mState->config);
+    }
+    if (mState->swapchain.valid()) {
+      if (mRequestedSwapchainColorSpace == requested) return true;
+      device->destroySwapchain(mState->swapchain);
+      mState->swapchain = backend::SwapchainHandle::invalid();
+      mSnapshot.reset();
+      mProgram = nullptr;
+      mColorSignature = 0;
+    }
+    mRequestedSwapchainColorSpace = requested;
 
     uint32_t width = 0;
     uint32_t height = 0;
@@ -503,16 +569,18 @@ private:
       height = mState->config.height != 0 ? mState->config.height : height;
     }
 
-    backend::SurfaceDescriptor descriptor;
-    descriptor.nativeWindow = mState->window;
-    descriptor.nativeDisplay = mState->dc;
-    descriptor.nativeWindowSystem = backend::NativeWindowSystem::Win32;
-    descriptor.width = width;
-    descriptor.height = height;
-    descriptor.label = "coral/effect-win-output";
-    if (!backend::isSuccess(device->createSurface(descriptor, &mSurface))) {
-      error = "the Win32 surface could not be registered";
-      return false;
+    if (!mSurface.valid()) {
+      backend::SurfaceDescriptor descriptor;
+      descriptor.nativeWindow = mState->window;
+      descriptor.nativeDisplay = mState->dc;
+      descriptor.nativeWindowSystem = backend::NativeWindowSystem::Win32;
+      descriptor.width = width;
+      descriptor.height = height;
+      descriptor.label = "coral/effect-win-output";
+      if (!backend::isSuccess(device->createSurface(descriptor, &mSurface))) {
+        error = "the Win32 surface could not be registered";
+        return false;
+      }
     }
 
     backend::SwapchainDescriptor swapchain;
@@ -520,6 +588,7 @@ private:
     swapchain.width = width;
     swapchain.height = height;
     swapchain.format = backend::PixelFormat::R8G8B8A8_UNORM;
+    swapchain.colorSpace = requested;
     swapchain.presentMode = detail::toBackendPresentMode(mState->config.presentMode);
     swapchain.label = "coral/effect-win-swapchain";
     if (!backend::isSuccess(device->createSwapchain(swapchain, &mState->swapchain))) {
@@ -532,10 +601,23 @@ private:
   }
 
   bool ensurePresentResources(backend::Device* device, const backend::SwapchainInfo& info, std::string& error) {
+    EffectColorSpace sourceColor;
+    {
+      const std::lock_guard<std::mutex> lock(mState->mutex);
+      sourceColor = mState->config.sourceColorSpace;
+    }
+    const EffectColorSpace targetColor = grantedEffectColorSpace(info.colorSpace);
+    const uint32_t colorSignature =
+      (static_cast<uint32_t>(sourceColor) << 8) | static_cast<uint32_t>(targetColor);
+    if (mColorSignature != colorSignature) {
+      mColorSignature = colorSignature;
+      mSnapshot.reset();
+      mProgram = nullptr;
+    }
     if (mSnapshot == nullptr) {
       auto snapshot = std::make_shared<ProgramSnapshot>();
       snapshot->desc.name = "win/present";
-      snapshot->desc.fragmentSource = "  return texture(uInput0, uv);";
+      snapshot->desc.fragmentSource = presentFragmentSource(sourceColor, targetColor);
       snapshot->desc.inputCount = 1;
       snapshot->hash = detail::hashProgram(snapshot->desc, snapshot->parameters, snapshot->textureNames);
       mSnapshot = std::move(snapshot);
@@ -597,6 +679,8 @@ private:
   backend::RenderPassHandle mPass = backend::RenderPassHandle::invalid();
   backend::SwapchainTargetHandle mDirectTarget = backend::SwapchainTargetHandle::invalid();
   backend::PixelFormat mFormat = backend::PixelFormat::Undefined;
+  uint32_t mColorSignature = 0;
+  backend::SwapchainColorSpace mRequestedSwapchainColorSpace = backend::SwapchainColorSpace::Srgb;
   std::shared_ptr<const ProgramSnapshot> mSnapshot;
   RenderProgram* mProgram = nullptr;
   bool mFrameAcquired = false;
@@ -640,8 +724,3 @@ EffectResult WindowsSwapChainOutputNode::configure(const EffectOutputConfig& con
 HWND WindowsSwapChainOutputNode::window() const noexcept { return mState->window; }
 
 } // namespace coral
-
-
-
-
-

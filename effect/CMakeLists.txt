@@ -10,6 +10,7 @@ set(SRC_DIR src)
 
 set(PUBLIC_HDRS
     include/coral/effect/CompletionToken.h
+    include/coral/effect/EffectColorConversion.h
     include/coral/effect/EffectEngine.h
     include/coral/effect/EffectFrame.h
     include/coral/effect/EffectInputNode.h
