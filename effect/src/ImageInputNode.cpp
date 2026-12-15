@@ -66,12 +66,12 @@ public:
     view.texture = mTexture;
     view.width = image->width();
     view.height = image->height();
-    view.format = EffectPixelFormat::RGBA8;
-    view.colorSpace = EffectColorSpace::SRGB;
+    view.format = image->format();
+    view.colorSpace = image->colorSpace();
     view.timestamp = context.timestamp;
     view.external = false;
-    metadata = coral::detail::FrameAccess::make(detail::allocateFrameId(context), view.width, view.height, EffectPixelFormat::RGBA8,
-                                                EffectColorSpace::SRGB, context.timestamp);
+    metadata = coral::detail::FrameAccess::make(detail::allocateFrameId(context), view.width, view.height,
+                                                image->format(), image->colorSpace(), context.timestamp);
     return true;
   }
 

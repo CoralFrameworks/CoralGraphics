@@ -30,7 +30,8 @@ namespace coral {
  *
  * The image is uploaded once and repeated until another is set. That is the cheap path for a sticker, an
  * overlay, a still frame of an export, or - on Android - a canvas snapshot handed to the engine. Changing
- * the image costs one upload; nothing in the graph is rebuilt.
+ * the image costs one upload; nothing in the graph is rebuilt. The frame carries the image's own pixel
+ * format and colour space (RGBA8, BGRA8 or RGBA16F).
  */
 class ImageInputNode final : public EffectInputNode {
 public:

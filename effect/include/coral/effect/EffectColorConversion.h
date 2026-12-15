@@ -41,6 +41,8 @@ struct EffectColorConversion {
   bool sourceLinear = false;
   /** Tone-map a linear HDR source to SDR instead of applying a primary conversion. */
   bool toneMap = false;
+  /** The target is linear HDR (BT.2020 normalized to 10000 nits), not SDR-encoded. */
+  bool linearTarget = false;
   float sdrWhiteNits = 203.0f;
   float rows[3][3] = {
     { 1.0f, 0.0f, 0.0f },
@@ -102,6 +104,23 @@ struct EffectColorConversion {
     conversion.rows[2][2] = 0.910532f;
     return conversion;
   }
+  if ((source == EffectColorSpace::SRGB || source == EffectColorSpace::BT2020SDR) &&
+      target == EffectColorSpace::Linear) {
+    conversion.linear = true;
+    conversion.linearTarget = true;
+    if (source == EffectColorSpace::SRGB) {
+      conversion.rows[0][0] = 0.627404f;
+      conversion.rows[0][1] = 0.329282f;
+      conversion.rows[0][2] = 0.043314f;
+      conversion.rows[1][0] = 0.069097f;
+      conversion.rows[1][1] = 0.919540f;
+      conversion.rows[1][2] = 0.011363f;
+      conversion.rows[2][0] = 0.016392f;
+      conversion.rows[2][1] = 0.088013f;
+      conversion.rows[2][2] = 0.895595f;
+    }
+    return conversion;
+  }
   if (source == EffectColorSpace::Linear) {
     if (target == EffectColorSpace::BT2020PQ) {
       conversion.linear = true;
@@ -142,8 +161,9 @@ struct EffectColorConversion {
  * Returns the fragment-shader body that applies the colour conversion to `uInput0` at `uv`.
  *
  * The body is suitable for an effect pass or a present program. Unsupported pairs return the plain
- * passthrough body. An SDR source is linearized and encoded as ST.2084 at the conversion's SDR white
- * level; a linear HDR source is encoded directly to PQ at 10000 nits or tone-mapped to sRGB.
+ * passthrough body. An SDR source is linearized and converted to BT.2020 HDR; the target selects
+ * ST.2084 at the conversion's SDR white level, linear HDR at that white level, or tone-mapped sRGB
+ * for a linear HDR source.
  */
 [[nodiscard]] inline std::string effectColorConversionFragmentSource(const EffectColorSpace source,
     const EffectColorSpace target) {
@@ -183,6 +203,11 @@ struct EffectColorConversion {
                   "  vec3 pq = pow((vec3(0.8359375) + vec3(18.8515625) * y) / "
                   "(vec3(1.0) + vec3(18.6875) * y), vec3(78.84375));\n"
                   "  return vec4(clamp(pq, 0.0, 1.0), c.a);";
+  }
+  if (conversion.linearTarget) {
+    std::ostringstream scale;
+    scale << std::fixed << std::setprecision(9) << (conversion.sdrWhiteNits / 10000.0f);
+    return base + "  return vec4(max(converted, vec3(0.0)) * " + scale.str() + ", c.a);";
   }
   return base + "  vec3 encoded = mix(converted * 12.92, 1.055 * pow(max(converted, vec3(0.0)), "
                 "vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), converted));\n"

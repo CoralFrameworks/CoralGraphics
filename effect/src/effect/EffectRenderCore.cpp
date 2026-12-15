@@ -1916,6 +1916,7 @@ backend::TextureHandle RenderCore::textureForImage(const std::shared_ptr<const E
   }
 
   backend::PixelFormat format = backend::PixelFormat::R8G8B8A8_UNORM;
+  size_t bytesPerPixel = 4;
   switch (image->format()) {
     case EffectPixelFormat::RGBA8:
       format = backend::PixelFormat::R8G8B8A8_UNORM;
@@ -1923,8 +1924,12 @@ backend::TextureHandle RenderCore::textureForImage(const std::shared_ptr<const E
     case EffectPixelFormat::BGRA8:
       format = backend::PixelFormat::B8G8R8A8_UNORM;
       break;
+    case EffectPixelFormat::RGBA16F:
+      format = backend::PixelFormat::R16G16B16A16_SFLOAT;
+      bytesPerPixel = 8;
+      break;
     default:
-      error = "an effect image can only be uploaded as RGBA8 or BGRA8";
+      error = "an effect image can only be uploaded as RGBA8, BGRA8 or RGBA16F";
       return backend::TextureHandle::invalid();
   }
 
@@ -1969,7 +1974,8 @@ backend::TextureHandle RenderCore::textureForImage(const std::shared_ptr<const E
   }
 
   mImages.emplace(image.get(), ImageEntry{ image, texture, mFrameCounter,
-                                            static_cast<size_t>(image->width()) * image->height() * 4 });
+                                            static_cast<size_t>(image->width()) * image->height() *
+                                              bytesPerPixel });
   mTextureCachePeakBytes = std::max(mTextureCachePeakBytes, textureCacheBytes());
   return texture;
 }
