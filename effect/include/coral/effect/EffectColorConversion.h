@@ -26,7 +26,7 @@
 namespace coral {
 
 /**
- * A linear-light primary conversion between SDR colour spaces.
+ * A linear-light colour conversion between the SDR/HDR graph spaces.
  *
  * `linear` is true when the caller must decode SDR-encoded values to linear light, multiply by
  * `rows`, and encode the result again. `pq` selects an HDR10 PQ target encoding at the SDR diffuse
@@ -37,6 +37,10 @@ namespace coral {
 struct EffectColorConversion {
   bool linear = false;
   bool pq = false;
+  /** The source is already linear HDR (normalized to 10000 nits), not SDR-encoded. */
+  bool sourceLinear = false;
+  /** Tone-map a linear HDR source to SDR instead of applying a primary conversion. */
+  bool toneMap = false;
   float sdrWhiteNits = 203.0f;
   float rows[3][3] = {
     { 1.0f, 0.0f, 0.0f },
@@ -46,11 +50,12 @@ struct EffectColorConversion {
 };
 
 /**
- * Returns the SDR primary conversion from @p source to @p target.
+ * Returns the colour conversion from @p source to @p target.
  *
  * BT.2020 SDR and sRGB are understood as sources, Display P3/sRGB as SDR targets, and BT.2020 PQ as
- * an HDR10 target for an SDR graph (SDR-in-HDR presentation). Any other pair returns the identity;
- * this helper deliberately does not imply a true HDR working graph.
+ * an HDR10 target for an SDR graph (SDR-in-HDR presentation). A linear HDR source (the all-HDR
+ * RGBA16F graph, normalized to 10000 nits) maps to BT.2020 PQ directly or tone-maps to sRGB. Any
+ * other pair returns the identity.
  */
 [[nodiscard]] inline EffectColorConversion effectColorConversion(const EffectColorSpace source,
     const EffectColorSpace target) {
@@ -97,6 +102,22 @@ struct EffectColorConversion {
     conversion.rows[2][2] = 0.910532f;
     return conversion;
   }
+  if (source == EffectColorSpace::Linear) {
+    if (target == EffectColorSpace::BT2020PQ) {
+      conversion.linear = true;
+      conversion.pq = true;
+      conversion.sourceLinear = true;
+      conversion.sdrWhiteNits = 10000.0f;
+      return conversion;
+    }
+    if (target == EffectColorSpace::SRGB) {
+      conversion.linear = true;
+      conversion.sourceLinear = true;
+      conversion.toneMap = true;
+      return conversion;
+    }
+    return conversion;
+  }
   if (target == EffectColorSpace::BT2020PQ &&
       (source == EffectColorSpace::SRGB || source == EffectColorSpace::BT2020SDR)) {
     conversion.linear = true;
@@ -118,11 +139,11 @@ struct EffectColorConversion {
 }
 
 /**
- * Returns the fragment-shader body that applies the SDR colour conversion to `uInput0` at `uv`.
+ * Returns the fragment-shader body that applies the colour conversion to `uInput0` at `uv`.
  *
  * The body is suitable for an effect pass or a present program. Unsupported pairs return the plain
- * passthrough body. When the conversion targets BT.2020 PQ, the SDR values are linearized, converted
- * to BT.2020 and encoded as ST.2084 at the conversion's SDR white level.
+ * passthrough body. An SDR source is linearized and encoded as ST.2084 at the conversion's SDR white
+ * level; a linear HDR source is encoded directly to PQ at 10000 nits or tone-mapped to sRGB.
  */
 [[nodiscard]] inline std::string effectColorConversionFragmentSource(const EffectColorSpace source,
     const EffectColorSpace target) {
@@ -130,21 +151,33 @@ struct EffectColorConversion {
   if (!conversion.linear) {
     return "  return texture(uInput0, uv);";
   }
+  if (conversion.toneMap) {
+    return "  vec4 c = texture(uInput0, uv);\n"
+           "  return vec4(effectToneMapSdr(max(c.rgb, vec3(0.0)) * 10000.0, 3, 203.0, 1.0), c.a);";
+  }
   const auto row = [&conversion](const int index) {
     std::ostringstream out;
     out << std::setprecision(9) << "vec3(" << conversion.rows[index][0] << ", "
         << conversion.rows[index][1] << ", " << conversion.rows[index][2] << ")";
     return out.str();
   };
-  std::string base = "  vec4 c = texture(uInput0, uv);\n"
-                     "  vec3 rgb = c.rgb;\n"
-                     "  vec3 linear = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), "
-                     "step(vec3(0.04045), rgb));\n"
-                     "  vec3 converted = vec3(dot(linear, " + row(0) + "), dot(linear, " + row(1) +
-                     "), dot(linear, " + row(2) + "));\n";
+  std::string base;
+  if (conversion.sourceLinear) {
+    base = "  vec4 c = texture(uInput0, uv);\n"
+           "  vec3 rgb = max(c.rgb, vec3(0.0));\n"
+           "  vec3 converted = vec3(dot(rgb, " + row(0) + "), dot(rgb, " + row(1) +
+           "), dot(rgb, " + row(2) + "));\n";
+  } else {
+    base = "  vec4 c = texture(uInput0, uv);\n"
+           "  vec3 rgb = c.rgb;\n"
+           "  vec3 linear = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), "
+           "step(vec3(0.04045), rgb));\n"
+           "  vec3 converted = vec3(dot(linear, " + row(0) + "), dot(linear, " + row(1) +
+           "), dot(linear, " + row(2) + "));\n";
+  }
   if (conversion.pq) {
     std::ostringstream scale;
-    scale << std::setprecision(9) << (conversion.sdrWhiteNits / 10000.0f);
+    scale << std::fixed << std::setprecision(9) << (conversion.sdrWhiteNits / 10000.0f);
     return base + "  vec3 scaled = max(converted, vec3(0.0)) * " + scale.str() + ";\n"
                   "  vec3 y = pow(scaled, vec3(0.1593017578125));\n"
                   "  vec3 pq = pow((vec3(0.8359375) + vec3(18.8515625) * y) / "

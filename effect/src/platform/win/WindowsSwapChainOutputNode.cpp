@@ -147,7 +147,9 @@ EffectColorSpace grantedEffectColorSpace(const backend::SwapchainColorSpace colo
 }
 
 bool needsColorConversion(const EffectOutputConfig& config) {
-  if (config.sourceColorSpace == EffectColorSpace::BT2020SDR) {
+  if (config.sourceColorSpace == EffectColorSpace::BT2020SDR ||
+      config.sourceColorSpace == EffectColorSpace::Linear ||
+      config.format == EffectPixelFormat::RGBA16F) {
     return true;
   }
   return config.colorSpace == EffectColorSpace::DisplayP3 ||
@@ -709,8 +711,9 @@ bool WindowsSwapChainOutputNode::isReady() const noexcept {
 }
 
 EffectResult WindowsSwapChainOutputNode::configure(const EffectOutputConfig& config) {
-  if (config.format != EffectPixelFormat::RGBA8) {
-    detail::NodeAccess::setDiagnostics(*this, "the Win32 swapchain output accepts RGBA8 frames only");
+  if (config.format != EffectPixelFormat::RGBA8 && config.format != EffectPixelFormat::RGBA16F) {
+    detail::NodeAccess::setDiagnostics(*this,
+      "the Win32 swapchain output accepts RGBA8/RGBA16F frames only");
     return EffectResult::Unsupported;
   }
   const std::lock_guard<std::mutex> lock(mState->mutex);

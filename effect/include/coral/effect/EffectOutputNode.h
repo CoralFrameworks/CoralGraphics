@@ -110,7 +110,8 @@ struct EffectOutputConfig {
   /**
    * The colour space of the frame arriving at this output. Most outputs only use `colorSpace`; the
    * Windows SDR swapchain uses this as the source of its primaries conversion to the granted
-   * Display P3 or sRGB swapchain space. Defaults to sRGB.
+   * Display P3 or sRGB swapchain space, and the Windows HDR swapchain uses `Linear` for a linear
+   * HDR RGBA16F graph. Defaults to sRGB.
    */
   EffectColorSpace sourceColorSpace = EffectColorSpace::SRGB;
   EffectScaleMode scaleMode = EffectScaleMode::Stretch;

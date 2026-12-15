@@ -182,13 +182,13 @@ enum class EffectToneMapMode : uint8_t {
  */
 enum class EffectColorSpace : uint8_t {
   SRGB,
-  /** Linear working space inside a shader only; no end-to-end linear pipeline in v1. */
+  /** Linear working space; the all-HDR readback/window graph carries linear BT.2020 RGBA16F values. */
   Linear,
   /** Wide gamut SDR. */
   DisplayP3,
   /**
    * HDR10: BT.2020 primaries, PQ transfer. The Windows swapchain output can present an SDR graph in
-   * an HDR10 PQ container at the SDR white level; this does not imply a true HDR working graph.
+   * an HDR10 PQ container at the SDR white level, or a linear RGBA16F HDR graph directly.
    */
   BT2020PQ,
   /**
