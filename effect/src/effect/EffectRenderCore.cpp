@@ -1266,10 +1266,10 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
               (fullRange ? "0.0" : "16.0") + ") * " + (fullRange ? "1.0" : "1.164") + ";\n";
       const std::string chroma =
               "      vec2 chroma = texture(uInput1, uv).rg * 255.0 - 128.0;\n";
-      std::string rV = "1.596";
-      std::string gU = "0.391";
-      std::string gV = "0.813";
-      std::string bU = "2.018";
+      std::string rV = "1.59375";
+      std::string gU = "0.390625";
+      std::string gV = "0.8125";
+      std::string bU = "2.0";
       if (bt2020) {
         if (hdr) {
           if (fullRange) {
@@ -1295,10 +1295,22 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
           bU = "2.0";
         }
       } else if (bt709) {
-        rV = "1.793";
-        gU = "0.213";
-        gV = "0.533";
-        bU = "2.112";
+        if (fullRange) {
+          rV = "1.578125";
+          gU = "0.1875";
+          gV = "0.46875";
+          bU = "1.859375";
+        } else {
+          rV = "1.796875";
+          gU = "0.21875";
+          gV = "0.53125";
+          bU = "2.0";
+        }
+      } else if (fullRange) {
+        rV = "1.40625";
+        gU = "0.34375";
+        gV = "0.71875";
+        bU = "1.765625";
       }
       const std::string matrix = "      vec3 rgb = vec3(yy + " + rV + " * chroma.y, yy - " + gU +
               " * chroma.x - " + gV + " * chroma.y, yy + " + bU + " * chroma.x) / 255.0;\n";
@@ -1495,10 +1507,10 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
               " * vv, yy + " + bU + " * uu);\n"
               "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
     } else {
-      std::string rV = "1.596";
-      std::string gU = "0.391";
-      std::string gV = "0.813";
-      std::string bU = "2.018";
+      std::string rV = "1.59375";
+      std::string gU = "0.390625";
+      std::string gV = "0.8125";
+      std::string bU = "2.0";
       if (bt2020) {
         if (fullRange) {
           rV = "1.46875";
@@ -1512,10 +1524,22 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
           bU = "2.0";
         }
       } else if (bt709) {
-        rV = "1.793";
-        gU = "0.213";
-        gV = "0.533";
-        bU = "2.112";
+        if (fullRange) {
+          rV = "1.578125";
+          gU = "0.1875";
+          gV = "0.46875";
+          bU = "1.859375";
+        } else {
+          rV = "1.796875";
+          gU = "0.21875";
+          gV = "0.53125";
+          bU = "2.0";
+        }
+      } else if (fullRange) {
+        rV = "1.40625";
+        gU = "0.34375";
+        gV = "0.71875";
+        bU = "1.765625";
       }
       body += "      vec3 rgb = vec3(yy + " + rV + " * vv, yy - " + gU + " * uu - " + gV +
               " * vv, yy + " + bU + " * uu) / 255.0;\n"
