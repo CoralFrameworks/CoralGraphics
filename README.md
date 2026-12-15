@@ -201,14 +201,16 @@ The Metal backend configures the `CAMetalLayer` for each space (`CGColorSpace` p
 `wantsExtendedDynamicRangeContent`, and an RGBA16Float drawable for EDR); Vulkan negotiates the corresponding surface
 pairs; OpenGL grants `Srgb` and reports the fallback.
 
-The effect engine's `WindowsSwapChainOutputNode` has a smaller SDR-only path of its own:
+The effect engine's `WindowsSwapChainOutputNode` has a smaller colour path of its own:
 `EffectOutputConfig::sourceColorSpace = BT2020SDR` with `colorSpace = DisplayP3` requests a Display P3
 swapchain and converts the graph's BT.2020 SDR primaries to the granted Display P3 or sRGB space in
-the present pass; `EffectColorConversion.h` supplies the linear-light primary matrices. The node can
-also request an HDR10 PQ 10-bit swapchain and encode the SDR graph as PQ at the SDR white level with
-static HDR10 metadata (an SDR-in-HDR container); HLG and a true HDR graph/readback are not supported. On
-the input side, `WindowsD3D11InputNode::setGpuOutputFormat(RGBA16F)` keeps a P010/NV12 HDR surface as
-linear HDR for a later pass instead of tone-mapping it to SDR RGBA8.
+the present pass; `EffectColorConversion.h` supplies the linear-light primary matrices. With an SDR
+graph the node can request an HDR10 PQ 10-bit swapchain and encode at the SDR white level (an
+SDR-in-HDR container). It also accepts RGBA16F with `sourceColorSpace = Linear`: a true linear HDR
+graph is encoded directly to PQ when the swapchain grants Hdr10Pq, and tone-mapped to sRGB when only
+an SDR swapchain is available. HLG is not supported. On the input side,
+`WindowsD3D11InputNode::setGpuOutputFormat(RGBA16F)` keeps a P010/NV12 HDR surface as linear HDR for a
+later pass instead of tone-mapping it to SDR RGBA8.
 
 ### Display timing and threads
 
