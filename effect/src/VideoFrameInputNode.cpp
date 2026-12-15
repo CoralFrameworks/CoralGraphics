@@ -248,7 +248,7 @@ public:
     }
     if (frame.yuv && gpuConversion) {
       if (!context.core->convertYuv420(context.commands, frame.width, frame.height, frame.y.data(), frame.yRowBytes,
-                  frame.u.data(), frame.uRowBytes, frame.v.data(), frame.vRowBytes, frame.bt709, frame.fullRange, frame.p010, frame.hdr, frame.hdrTransfer, gpuOutputFormat, toneMapMode,
+                  frame.u.data(), frame.uRowBytes, frame.v.data(), frame.vRowBytes, frame.bt709, frame.bt2020, frame.fullRange, frame.p010, frame.hdr, frame.hdrTransfer, gpuOutputFormat, toneMapMode,
                   exposure, paperWhiteNits, frame.hdr10PlusTargetedNits, frame.hdr10PlusAverageMaxRgb,
                   frame.hdr10PlusFractionBrightPixels, static_cast<float>(frame.hdrMaxContentLightLevel),
                    static_cast<float>(frame.hdrMaxFrameAverageLightLevel), mConverted, error)) {
@@ -272,6 +272,7 @@ public:
         value.planes[2] = { frame.v.data(), frame.vRowBytes };
         value.planeCount = 3;
         value.bt709 = frame.bt709;
+        value.bt2020 = frame.bt2020;
         value.fullRange = frame.fullRange;
         value.p010 = frame.p010;
         value.hdr = frame.hdr;
@@ -469,6 +470,7 @@ EffectResult VideoFrameInputNode::submit(const VideoFrameDesc& frame) {
     queued.vRowBytes = frame.planes[2].rowBytes;
     queued.yuv = true;
     queued.bt709 = frame.bt709;
+    queued.bt2020 = frame.bt2020;
     queued.fullRange = frame.fullRange;
     queued.p010 = frame.p010;
     queued.hdr = frame.hdr;

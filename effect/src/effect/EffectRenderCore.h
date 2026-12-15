@@ -925,7 +925,7 @@ public:
 
   bool convertYuv420(backend::CommandBuffer* commands, uint32_t width, uint32_t height, const uint8_t* y,
           uint32_t yRowBytes, const uint8_t* u, uint32_t uRowBytes, const uint8_t* v, uint32_t vRowBytes,
-          bool bt709, bool fullRange, bool p010, bool hdr, EffectHdrTransfer hdrTransfer,
+          bool bt709, bool bt2020, bool fullRange, bool p010, bool hdr, EffectHdrTransfer hdrTransfer,
           EffectPixelFormat targetFormat, EffectToneMapMode toneMapMode, float exposure, float paperWhiteNits,
           float hdr10PlusTargetedNits, float hdr10PlusAverageMaxRgb, float hdr10PlusFractionBrightPixels, float hdrMaxCll, float hdrMaxFall,
           FrameLease& out, std::string& error);
@@ -1070,6 +1070,7 @@ private:
   uint32_t mNv12MaxCll = 0;
   uint32_t mNv12MaxFall = 0;
   bool mYuvBt709 = false;
+  bool mYuvBt2020 = false;
   bool mYuvFullRange = false;
   bool mYuvP010 = false;
   bool mYuvHdr = false;
@@ -1142,4 +1143,3 @@ private:
 } // namespace coral::detail
 
 #endif // CORAL_EFFECT_RENDER_CORE_H
-

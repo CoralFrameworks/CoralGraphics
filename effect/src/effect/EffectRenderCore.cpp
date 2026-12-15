@@ -1372,7 +1372,8 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
 bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uint32_t width,
         const uint32_t height, const uint8_t* const y, const uint32_t yRowBytes, const uint8_t* const u,
         const uint32_t uRowBytes, const uint8_t* const v, const uint32_t vRowBytes, const bool bt709,
-        const bool fullRange, const bool p010, const bool hdr, const EffectHdrTransfer hdrTransfer,
+        const bool bt2020, const bool fullRange, const bool p010, const bool hdr,
+        const EffectHdrTransfer hdrTransfer,
         const EffectPixelFormat targetFormat, const EffectToneMapMode toneMapMode, const float exposure,
         const float paperWhiteNits, const float hdr10PlusTargetedNits, const float hdr10PlusAverageMaxRgb,
         const float hdr10PlusFractionBrightPixels, const float hdrMaxCll, const float hdrMaxFall,
@@ -1383,7 +1384,8 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
   }
   const EffectToneMapMode resolvedMode = resolveToneMapMode(toneMapMode, hdrTransfer);
   const float resolvedPaper = paperWhiteNits > 0.0f ? paperWhiteNits : defaultPaperWhiteNits(hdrTransfer);
-  if (mYuvProgram == nullptr || mYuvBt709 != bt709 || mYuvFullRange != fullRange ||
+  if (mYuvProgram == nullptr || mYuvBt709 != bt709 || mYuvBt2020 != bt2020 ||
+      mYuvFullRange != fullRange ||
       mYuvP010 != p010 || mYuvHdr != hdr || mYuvHdrTransfer != hdrTransfer ||
       mYuvToneMap != resolvedMode || mYuvExposure != exposure || mYuvPaperWhite != resolvedPaper) {
     auto snapshot = std::make_shared<ProgramSnapshot>();
@@ -1450,15 +1452,38 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
                 std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
       }
     } else if (p010) {
-      body +=
-          "      vec3 rgb = vec3(yy + 1.793 * vv, yy - 0.213 * uu - 0.533 * vv,"
-          " yy + 2.112 * uu);\n"
-          "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+      const std::string rV = bt2020 ? "1.4746" : "1.793";
+      const std::string gU = bt2020 ? "0.16455" : "0.213";
+      const std::string gV = bt2020 ? "0.57135" : "0.533";
+      const std::string bU = bt2020 ? "1.8814" : "2.112";
+      body += "      vec3 rgb = vec3(yy + " + rV + " * vv, yy - " + gU + " * uu - " + gV +
+              " * vv, yy + " + bU + " * uu);\n"
+              "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
     } else {
-      body += std::string("      vec3 rgb = vec3(yy + ") + (bt709 ? "1.793" : "1.596") +
-              " * vv, yy " + (bt709 ? "- 0.213" : "- 0.391") + " * uu " +
-              (bt709 ? "- 0.533" : "- 0.813") + " * vv, yy + " + (bt709 ? "2.112" : "2.018") +
-              " * uu) / 255.0;\n"
+      std::string rV = "1.596";
+      std::string gU = "0.391";
+      std::string gV = "0.813";
+      std::string bU = "2.018";
+      if (bt2020) {
+        if (fullRange) {
+          rV = "1.46875";
+          gU = "0.171875";
+          gV = "0.578125";
+          bU = "1.875";
+        } else {
+          rV = "1.671875";
+          gU = "0.1875";
+          gV = "0.65625";
+          bU = "2.0";
+        }
+      } else if (bt709) {
+        rV = "1.793";
+        gU = "0.213";
+        gV = "0.533";
+        bU = "2.112";
+      }
+      body += "      vec3 rgb = vec3(yy + " + rV + " * vv, yy - " + gU + " * uu - " + gV +
+              " * vv, yy + " + bU + " * uu) / 255.0;\n"
               "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
     }
     snapshot->desc.fragmentSource = body;
@@ -1466,6 +1491,7 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
     mYuvProgram = programFor(snapshot, error);
     if (mYuvProgram == nullptr) return false;
     mYuvBt709 = bt709;
+    mYuvBt2020 = bt2020;
     mYuvFullRange = fullRange;
     mYuvP010 = p010;
     mYuvHdr = hdr;
