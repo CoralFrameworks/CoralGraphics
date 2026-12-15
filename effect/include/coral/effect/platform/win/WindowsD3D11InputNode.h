@@ -141,7 +141,8 @@ private:
 
   EffectResult enqueue(ID3D11Texture2D* texture, uint32_t width, uint32_t height, EffectPixelFormat format,
                        RenderTime timestamp, std::shared_ptr<void> lifetime, bool p010, bool fullRange,
-                       bool bt2020, bool hdr, EffectHdrTransfer hdrTransfer, uint32_t maxCll, uint32_t maxFall);
+                       bool bt709, bool bt2020, bool hdr, EffectHdrTransfer hdrTransfer, uint32_t maxCll,
+                       uint32_t maxFall);
 
   std::shared_ptr<State> mState;
 };

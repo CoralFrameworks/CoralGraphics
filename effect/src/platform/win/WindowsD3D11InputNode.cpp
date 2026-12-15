@@ -62,6 +62,7 @@ struct WindowsD3D11InputNode::State {
     std::shared_ptr<void> lifetime;
     bool p010 = false;
     bool fullRange = false;
+    bool bt709 = false;
     bool bt2020 = false;
     bool hdr = false;
     EffectHdrTransfer hdrTransfer = EffectHdrTransfer::PQ;
@@ -93,6 +94,7 @@ struct WindowsD3D11InputNode::State {
   float paperWhiteNits = 0.0f;
   bool lastP010 = false;
   bool lastFullRange = false;
+  bool lastBt709 = false;
   bool lastBt2020 = false;
   bool lastHdr = false;
   EffectHdrTransfer lastHdrTransfer = EffectHdrTransfer::PQ;
@@ -154,6 +156,7 @@ public:
     bool fromQueue = false;
     bool p010 = false;
     bool fullRange = false;
+    bool bt709 = false;
     bool bt2020 = false;
     bool hdr = false;
     EffectHdrTransfer hdrTransfer = EffectHdrTransfer::PQ;
@@ -181,6 +184,7 @@ public:
         fromQueue = true;
         p010 = queued.p010;
         fullRange = queued.fullRange;
+        bt709 = queued.bt709;
         bt2020 = queued.bt2020;
         hdr = queued.hdr;
         hdrTransfer = queued.hdrTransfer;
@@ -196,6 +200,7 @@ public:
         hasTimestamp = mState->hasTimestamp;
         p010 = mState->lastP010;
         fullRange = mState->lastFullRange;
+        bt709 = mState->lastBt709;
         bt2020 = mState->lastBt2020;
         hdr = mState->lastHdr;
         hdrTransfer = mState->lastHdrTransfer;
@@ -257,6 +262,7 @@ public:
       mState->hasTimestamp = hasTimestamp;
       mState->lastP010 = p010;
       mState->lastFullRange = fullRange;
+      mState->lastBt709 = bt709;
       mState->lastBt2020 = bt2020;
       mState->lastHdr = hdr;
       mState->lastHdrTransfer = hdrTransfer;
@@ -274,7 +280,7 @@ public:
       const float frameExposure = exposure;
       if (!context.core->convertYuvNv12Textures(context.commands, mYuvLuma, mYuvChroma,
               backend::TextureViewHandle::invalid(), backend::TextureViewHandle::invalid(), width, height,
-              !(bt2020 || hdr || p010), bt2020, fullRange, p010, hdr, hdrTransfer, EffectPixelFormat::RGBA8,
+              bt709, bt2020, fullRange, p010, hdr, hdrTransfer, EffectPixelFormat::RGBA8,
               toneMapMode, frameExposure, paperWhiteNits, maxCll, maxFall, mConverted, error)) {
         return false;
       }
@@ -940,7 +946,7 @@ EffectResult WindowsD3D11InputNode::submit(const PixelBufferView& view) {
     return EffectResult::Busy;
   }
   return enqueue(static_cast<ID3D11Texture2D*>(view.nativeHandle), view.width, view.height, view.format,
-          view.timestamp, view.lifetime, view.p010, view.fullRange, view.bt2020, view.hdr,
+          view.timestamp, view.lifetime, view.p010, view.fullRange, view.bt709, view.bt2020, view.hdr,
           view.hdrTransfer, view.hdrMaxContentLightLevel, view.hdrMaxFrameAverageLightLevel);
 }
 
@@ -948,14 +954,15 @@ EffectResult WindowsD3D11InputNode::submit(ID3D11Texture2D* const texture, const
                                            const uint32_t height, const EffectPixelFormat format,
                                            const RenderTime timestamp,
                                            std::shared_ptr<void> lifetime) {
-  return enqueue(texture, width, height, format, timestamp, std::move(lifetime), false, false, false, false,
-          EffectHdrTransfer::PQ, 0, 0);
+  return enqueue(texture, width, height, format, timestamp, std::move(lifetime), false, false, true, false,
+          false, EffectHdrTransfer::PQ, 0, 0);
 }
 
 EffectResult WindowsD3D11InputNode::enqueue(ID3D11Texture2D* const texture, const uint32_t width,
         const uint32_t height, const EffectPixelFormat format, const RenderTime timestamp,
-        std::shared_ptr<void> lifetime, const bool p010, const bool fullRange, const bool bt2020,
-        const bool hdr, const EffectHdrTransfer hdrTransfer, const uint32_t maxCll, const uint32_t maxFall) {
+        std::shared_ptr<void> lifetime, const bool p010, const bool fullRange, const bool bt709,
+        const bool bt2020, const bool hdr, const EffectHdrTransfer hdrTransfer, const uint32_t maxCll,
+        const uint32_t maxFall) {
   if (texture == nullptr || width == 0 || height == 0) return EffectResult::InvalidArgument;
   if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
       format != EffectPixelFormat::YUV420) {
@@ -977,6 +984,7 @@ EffectResult WindowsD3D11InputNode::enqueue(ID3D11Texture2D* const texture, cons
   queued.lifetime = std::move(lifetime);
   queued.p010 = p010;
   queued.fullRange = fullRange;
+  queued.bt709 = bt709;
   queued.bt2020 = bt2020;
   queued.hdr = hdr;
   queued.hdrTransfer = hdrTransfer;
