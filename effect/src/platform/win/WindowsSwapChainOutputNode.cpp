@@ -157,6 +157,32 @@ bool needsColorConversion(const EffectOutputConfig& config) {
          config.colorSpace == EffectColorSpace::BT2020HLG;
 }
 
+bool sameHdrMetadata(const EffectHdrMetadata& a, const EffectHdrMetadata& b) {
+  const auto samePair = [](const float left[2], const float right[2]) {
+    return left[0] == right[0] && left[1] == right[1];
+  };
+  return samePair(a.redPrimary, b.redPrimary) &&
+         samePair(a.greenPrimary, b.greenPrimary) &&
+         samePair(a.bluePrimary, b.bluePrimary) &&
+         samePair(a.whitePoint, b.whitePoint) &&
+         a.maxLuminance == b.maxLuminance && a.minLuminance == b.minLuminance &&
+         a.maxContentLightLevel == b.maxContentLightLevel &&
+         a.maxFrameAverageLightLevel == b.maxFrameAverageLightLevel;
+}
+
+backend::HdrMetadata toBackendHdrMetadata(const EffectHdrMetadata& source) {
+  backend::HdrMetadata metadata;
+  std::copy(std::begin(source.redPrimary), std::end(source.redPrimary), metadata.redPrimary);
+  std::copy(std::begin(source.greenPrimary), std::end(source.greenPrimary), metadata.greenPrimary);
+  std::copy(std::begin(source.bluePrimary), std::end(source.bluePrimary), metadata.bluePrimary);
+  std::copy(std::begin(source.whitePoint), std::end(source.whitePoint), metadata.whitePoint);
+  metadata.maxLuminance = source.maxLuminance;
+  metadata.minLuminance = source.minLuminance;
+  metadata.maxContentLightLevel = source.maxContentLightLevel;
+  metadata.maxFrameAverageLightLevel = source.maxFrameAverageLightLevel;
+  return metadata;
+}
+
 class WindowsSwapChainRuntime final : public detail::OutputRuntime {
 public:
   explicit WindowsSwapChainRuntime(std::shared_ptr<WindowsSwapChainOutputNode::State> state)
@@ -595,9 +621,11 @@ private:
 
   bool ensurePresentResources(backend::Device* device, const backend::SwapchainInfo& info, std::string& error) {
     EffectColorSpace sourceColor;
+    EffectHdrMetadata hdrMetadata;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
       sourceColor = mState->config.sourceColorSpace;
+      hdrMetadata = mState->config.hdrMetadata;
     }
     const EffectColorSpace targetColor = grantedEffectColorSpace(info.colorSpace);
     const uint32_t colorSignature =
@@ -607,9 +635,10 @@ private:
       mSnapshot.reset();
       mProgram = nullptr;
     }
-    if (info.colorSpace == backend::SwapchainColorSpace::Hdr10Pq && !mHdrMetadataSet) {
-      backend::HdrMetadata metadata;
-      (void)device->setHdrMetadata(mState->swapchain, metadata);
+    if (info.colorSpace == backend::SwapchainColorSpace::Hdr10Pq &&
+        (!mHdrMetadataSet || !sameHdrMetadata(mAppliedHdrMetadata, hdrMetadata))) {
+      (void)device->setHdrMetadata(mState->swapchain, toBackendHdrMetadata(hdrMetadata));
+      mAppliedHdrMetadata = hdrMetadata;
       mHdrMetadataSet = true;
     }
     if (mSnapshot == nullptr) {
@@ -679,6 +708,7 @@ private:
   backend::PixelFormat mFormat = backend::PixelFormat::Undefined;
   uint32_t mColorSignature = 0;
   bool mHdrMetadataSet = false;
+  EffectHdrMetadata mAppliedHdrMetadata;
   backend::SwapchainColorSpace mRequestedSwapchainColorSpace = backend::SwapchainColorSpace::Srgb;
   std::shared_ptr<const ProgramSnapshot> mSnapshot;
   RenderProgram* mProgram = nullptr;

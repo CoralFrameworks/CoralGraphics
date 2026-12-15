@@ -97,6 +97,28 @@ enum class EffectPresentOverflow : uint8_t {
 };
 
 /**
+ * Static HDR10 metadata for an output that can present a PQ swapchain.
+ *
+ * The defaults describe BT.2020 primaries with an SDR graph in an HDR10 container. An all-HDR graph
+ * can carry the composition's content light levels through maxContentLightLevel /
+ * maxFrameAverageLightLevel.
+ */
+struct EffectHdrMetadata {
+  float redPrimary[2] = { 0.708f, 0.292f };
+  float greenPrimary[2] = { 0.170f, 0.797f };
+  float bluePrimary[2] = { 0.131f, 0.046f };
+  float whitePoint[2] = { 0.3127f, 0.3290f };
+  /** Mastering display peak, in cd/m^2. */
+  float maxLuminance = 1000.0f;
+  /** Mastering display black, in cd/m^2. */
+  float minLuminance = 0.01f;
+  /** Peak content light level, in cd/m^2. The default describes an SDR graph in HDR10. */
+  float maxContentLightLevel = 203.0f;
+  /** Average content light level, in cd/m^2. */
+  float maxFrameAverageLightLevel = 203.0f;
+};
+
+/**
  * What an output node should produce.
  *
  * A zero width or height means "follow the engine's render size". The defaults are what a preview wants:
@@ -114,6 +136,11 @@ struct EffectOutputConfig {
    * HDR RGBA16F graph. Defaults to sRGB.
    */
   EffectColorSpace sourceColorSpace = EffectColorSpace::SRGB;
+  /**
+   * Static HDR10 metadata used when the target grants a PQ swapchain. The defaults describe an SDR
+   * graph in an HDR10 container; an all-HDR graph can carry the composition's content light levels.
+   */
+  EffectHdrMetadata hdrMetadata;
   EffectScaleMode scaleMode = EffectScaleMode::Stretch;
   /** Colour written outside the content rect in Fit mode; fully transparent by default. */
   EffectColor letterboxColor { 0.0f, 0.0f, 0.0f, 0.0f };
