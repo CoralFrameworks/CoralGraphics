@@ -715,14 +715,30 @@ vec3 effectReinhard(vec3 x, float paper) {
   return toneY > 1e-5 ? max(x * (mappedY / toneY), vec3(0.0)) : max(x, vec3(0.0));
 }
 
-vec3 effectToneMapSdr(vec3 linearNits, int mode, float paperNits, float exposure) {
+vec3 effectToneMapSdr(vec3 linearNits, int mode, float paperNits, float exposure,
+    float hdr10TargetedNits, float hdr10AverageMaxRgb, float hdr10FractionBright) {
   float paper = max(paperNits, 1.0);
-  vec3 color = max(linearNits, vec3(0.0)) * exposure;
+  float dynamicExposure = exposure;
+  if (hdr10TargetedNits > 0.0) {
+    // The dynamic metadata is an exposure hint for the SDR target: content mastered for a higher
+    // display peak or dominated by bright pixels is brought down before the fixed SDR curve. A
+    // neutral 1000-nit / 0.5-average / 0.5-bright frame leaves the exposure unchanged.
+    float target = clamp(hdr10TargetedNits / 1000.0, 0.25, 4.0);
+    float average = clamp(hdr10AverageMaxRgb, 0.0, 1.0);
+    float bright = clamp(hdr10FractionBright, 0.0, 1.0);
+    dynamicExposure *= clamp((1.0 / pow(target, 0.25)) *
+      (0.9 + 0.2 * average) * (1.1 - 0.2 * bright), 0.5, 2.0);
+  }
+  vec3 color = max(linearNits, vec3(0.0)) * dynamicExposure;
   if (mode == 1) return effectSrgbEncode(effectAcesLegacy(color / 100.0, 1.6666667));
   if (mode == 2) return effectSrgbEncode(effectHable(color / paper * 2.0));
   if (mode == 3) return effectSrgbEncode(effectPbrNeutral(color / paper));
   if (mode == 4) return effectSrgbEncode(effectGt7(color / 100.0, paper / 100.0));
   return effectSrgbEncode(effectReinhard(color, paper));
+}
+
+vec3 effectToneMapSdr(vec3 linearNits, int mode, float paperNits, float exposure) {
+  return effectToneMapSdr(linearNits, mode, paperNits, exposure, 0.0, 0.0, 0.0);
 }
 )GLSL";
 

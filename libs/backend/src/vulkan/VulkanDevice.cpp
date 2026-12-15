@@ -974,6 +974,20 @@ void VulkanDevice::probeCapabilities() {
   mInfo.backendName = mBackendName.c_str();
   mInfo.acceptsSpirv = true;
   mInfo.acceptsGlslDirect = false;
+#if defined(_WIN32)
+  if (mApi->vkGetPhysicalDeviceProperties2 != nullptr) {
+    VkPhysicalDeviceIDProperties idProperties{};
+    idProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES;
+    VkPhysicalDeviceProperties2 properties2{};
+    properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties2.pNext = &idProperties;
+    mApi->vkGetPhysicalDeviceProperties2(mPhysicalDevice, &properties2);
+    if (idProperties.deviceLUIDValid == VK_TRUE) {
+      std::memcpy(&mInfo.adapterLuid, idProperties.deviceLUID, sizeof(mInfo.adapterLuid));
+      mInfo.adapterLuidValid = true;
+    }
+  }
+#endif
 
   CapabilityBuilder builder(mCapabilities);
   builder.apiVersion(mInfo.apiVersion);
@@ -3058,5 +3072,4 @@ void VulkanDevice::appendDiagnostics(std::string& out) const {
 }
 
 } // namespace backend::vulkan
-
 

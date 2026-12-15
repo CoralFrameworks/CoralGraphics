@@ -239,9 +239,9 @@ struct SurfaceDescriptor {
  * The colour space a swapchain presents in.
  *
  * `Srgb` is the SDR default. `DisplayP3` asks for wide-gamut SDR, `ExtendedLinearP3` for a 16-bit
- * float EDR surface and `Hdr10Pq` for a PQ-encoded 10-bit swapchain. The graphics presentation pass
- * writes the encoding the granted space needs; `SwapchainInfo::colorSpace` reports which was actually
- * granted.
+ * float EDR surface, `Hdr10Pq` for a PQ-encoded 10-bit swapchain and `Hdr10Hlg` for an HLG-encoded
+ * 10-bit swapchain. The graphics presentation pass writes the encoding the granted space needs;
+ * `SwapchainInfo::colorSpace` reports which was actually granted.
  */
 enum class SwapchainColorSpace : uint8_t {
   /** `VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`, the SDR default. */
@@ -259,6 +259,14 @@ enum class SwapchainColorSpace : uint8_t {
   ExtendedLinearP3,
   /** `VK_COLOR_SPACE_HDR10_ST2084_EXT`, PQ-encoded HDR10. */
   Hdr10Pq,
+  /**
+   * `VK_COLOR_SPACE_HDR10_HLG_EXT`, HLG-encoded HDR10.
+   *
+   * A surface that does not offer an HLG pair falls back to `Hdr10Pq` when it offers one, and to
+   * `Srgb` otherwise. The caller sees the granted space from `SwapchainInfo::colorSpace`, which is
+   * why an HLG target can still be presented in an HDR10 PQ container on Windows.
+   */
+  Hdr10Hlg,
 };
 
 struct SwapchainDescriptor {
@@ -267,7 +275,10 @@ struct SwapchainDescriptor {
   uint32_t height = 0;
   PixelFormat format = PixelFormat::B8G8R8A8_UNORM;
   PresentMode presentMode = PresentMode::Fifo;
-  /** Requested colour space; `Hdr10Pq` asks for a PQ 10-bit swapchain when the surface offers one. */
+  /**
+   * Requested colour space; `Hdr10Pq` asks for a PQ 10-bit swapchain and `Hdr10Hlg` for an HLG
+   * 10-bit swapchain when the surface offers one.
+   */
   SwapchainColorSpace colorSpace = SwapchainColorSpace::Srgb;
   /** Requested number of images. 0 lets the backend choose (typically 2 or 3). */
   uint32_t imageCount = 0;

@@ -33,9 +33,10 @@
 //
 // The first pass reads the canvas (sRGB-encoded) and writes linear Display P3 into an RGBA16F target:
 // `uSourceEncoded` decodes sRGB, the matrix converts Rec.709 primaries to P3, and `uMode` is linear.
-// The second reads that target and writes the swapchain: the matrix is identity, `uSourceEncoded` is
-// zero, and `uMode` chooses PQ, extended linear or gamma-encoded P3. A caller can run either pass on
-// its own; the shader has no state that assumes the sequence.
+// The second reads that target and writes the swapchain: the matrix converts linear Display P3 to the
+// destination primaries (identity for P3, Rec.709 for sRGB and BT.2020 for PQ/HLG), `uSourceEncoded`
+// is zero, and `uMode` chooses PQ, extended linear, gamma-encoded P3 or HLG. A caller can run either
+// pass on its own; the shader has no state that assumes the sequence.
 //
 // `uWhiteNits` is BT.2408's SDR diffuse white (203 cd/m^2 by default), and PQ's ceiling is 10000.
 // Everything above the ceiling clips, deliberately: this is a presentation transform, not a tone
@@ -56,7 +57,7 @@ layout(std140, set = 0, binding = 2) uniform PresentUniforms {
   vec4 uRow0;
   vec4 uRow1;
   vec4 uRow2;
-  // x: 0 = PQ, 1 = extended linear, 2 = gamma-encoded sRGB/P3
+  // x: 0 = PQ, 1 = extended linear, 2 = gamma-encoded sRGB/P3, 3 = HLG
   // y: 1 when the source is sRGB-encoded
   // z: SDR diffuse white in cd/m^2
   vec4 uParameters;
@@ -100,6 +101,20 @@ vec3 pqToLinear(vec3 encoded) {
   const float c3 = 2392.0 / 4096.0 * 32.0;
   vec3 p = pow(max(encoded, vec3(0.0)), vec3(1.0 / m2));
   return pow(max(p - c1, vec3(0.0)) / max(c2 - c3 * p, vec3(1.0e-6)), vec3(1.0 / m1));
+}
+
+/** Encodes SDR-white-relative linear light as the BT.2100 HLG signal. */
+vec3 hlgFromLinear(vec3 linear) {
+  const float a = 0.17883277;
+  const float b = 0.28466892;
+  const float c = 0.55991073;
+  // 1.0 in this shader is SDR diffuse white (uWhiteNits); HLG's nominal peak is 1000 cd/m^2.
+  vec3 e = clamp(max(linear, vec3(0.0)) * (uPresent.uParameters.z / 1000.0), 0.0, 1.0);
+  vec3 low = sqrt(3.0 * e);
+  // The lower branch is selected below 1/12, where the logarithm's argument is negative. Clamp it so
+  // the unselected branch stays finite: `mix(low, high, 0)` still propagates a NaN in `high`.
+  vec3 high = a * log(max(12.0 * e - b, vec3(1.0e-6))) + c;
+  return mix(low, high, step(vec3(1.0 / 12.0), e));
 }
 
 /** Decodes the BT.2100 HLG inverse OETF to scene linear light in 0..1. */
@@ -184,7 +199,9 @@ void main() {
     // Extended linear: the target is RGBA16F in an extended-linear P3 colour space, so 1.0 is SDR
     // white and values above it are the display's headroom. No encode, no clip.
     oColor = vec4(converted, 1.0);
-  } else {
+  } else if (uPresent.uParameters.x < 2.5) {
     oColor = vec4(linearToSrgb(clamp(converted, 0.0, 1.0)), 1.0);
+  } else {
+    oColor = vec4(hlgFromLinear(converted), 1.0);
   }
 }

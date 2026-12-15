@@ -120,9 +120,15 @@ backend::PixelFormat toPixelFormat(const EffectPixelFormat format) noexcept {
       return backend::PixelFormat::R8G8B8A8_UNORM;
     case EffectPixelFormat::BGRA8:
       return backend::PixelFormat::B8G8R8A8_UNORM;
+    case EffectPixelFormat::RGBA16F:
+      return backend::PixelFormat::R16G16B16A16_SFLOAT;
     default:
       return backend::PixelFormat::Undefined;
   }
+}
+
+uint32_t bytesPerPixel(const EffectPixelFormat format) noexcept {
+  return format == EffectPixelFormat::RGBA16F ? 8u : 4u;
 }
 
 /** True for the two bi-planar decoder layouts the effect's YUV conversion understands. */
@@ -316,8 +322,9 @@ public:
       region.mipLevel = 0;
       region.baseArrayLayer = 0;
       region.arrayLayerCount = 1;
-      if (!backend::isSuccess(context.commands->writeTexture(mFallback, region, mPixels.data(), mPixels.size(),
-                                                             width * 4))) {
+      if (!backend::isSuccess(context.commands->writeTexture(mFallback, region, mPixels.data(),
+                                                             mPixels.size(),
+                                                             width * bytesPerPixel(format)))) {
         error = "the D3D11 input pixels could not be uploaded";
         return false;
       }
@@ -594,7 +601,7 @@ private:
       mFallbackHeight = height;
       mFallbackFormat = format;
     }
-    mPixels.resize(static_cast<size_t>(width) * height * 4);
+    mPixels.resize(static_cast<size_t>(width) * height * bytesPerPixel(format));
     return true;
   }
 
@@ -847,13 +854,12 @@ void main(uint3 id : SV_DispatchThreadID) {
       error = "the D3D11 staging texture could not be mapped";
       return false;
     }
-    const uint32_t rowBytes = width * 4;
+    const uint32_t rowBytes = width * bytesPerPixel(format);
     for (uint32_t row = 0; row < height; ++row) {
       std::memcpy(mPixels.data() + static_cast<size_t>(row) * rowBytes,
                   static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(row) * mapped.RowPitch, rowBytes);
     }
     mD3DContext->Unmap(mStaging.Get(), 0);
-    (void) format;
     return true;
   }
 
@@ -931,7 +937,7 @@ std::shared_ptr<WindowsD3D11InputNode> WindowsD3D11InputNode::create(ID3D11Textu
                                                                      const uint32_t queueDepth) {
   if (texture == nullptr || width == 0 || height == 0) return nullptr;
   if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
-      format != EffectPixelFormat::YUV420) {
+      format != EffectPixelFormat::RGBA16F && format != EffectPixelFormat::YUV420) {
     return nullptr;
   }
   return std::shared_ptr<WindowsD3D11InputNode>(
@@ -942,7 +948,7 @@ EffectResult WindowsD3D11InputNode::setTexture(ID3D11Texture2D* const texture, c
                                                const uint32_t height, const EffectPixelFormat format) {
   if (texture == nullptr || width == 0 || height == 0) return EffectResult::InvalidArgument;
   if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
-      format != EffectPixelFormat::YUV420) {
+      format != EffectPixelFormat::RGBA16F && format != EffectPixelFormat::YUV420) {
     return EffectResult::Unsupported;
   }
 
@@ -986,7 +992,7 @@ EffectResult WindowsD3D11InputNode::enqueue(ID3D11Texture2D* const texture, cons
         const EffectHdrTransfer hdrTransfer, const uint32_t maxCll, const uint32_t maxFall) {
   if (texture == nullptr || width == 0 || height == 0) return EffectResult::InvalidArgument;
   if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
-      format != EffectPixelFormat::YUV420) {
+      format != EffectPixelFormat::RGBA16F && format != EffectPixelFormat::YUV420) {
     return EffectResult::Unsupported;
   }
 
@@ -1048,6 +1054,11 @@ void WindowsD3D11InputNode::setGpuOutputFormat(const EffectPixelFormat format) {
   }
   const std::lock_guard<std::mutex> lock(mState->mutex);
   mState->gpuOutputFormat = format;
+}
+
+EffectPixelFormat WindowsD3D11InputNode::gpuOutputFormat() const noexcept {
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  return mState->gpuOutputFormat;
 }
 
 bool WindowsD3D11InputNode::hasFrame() const noexcept { return true; }

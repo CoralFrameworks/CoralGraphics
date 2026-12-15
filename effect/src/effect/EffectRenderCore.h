@@ -1076,6 +1076,7 @@ private:
   bool mYuvP010 = false;
   bool mYuvHdr = false;
   EffectHdrTransfer mYuvHdrTransfer = EffectHdrTransfer::PQ;
+  EffectPixelFormat mYuvTarget = EffectPixelFormat::RGBA8;
   EffectToneMapMode mYuvToneMap = EffectToneMapMode::Reinhard;
   float mYuvExposure = 1.0f;
   float mYuvPaperWhite = 100.0f;

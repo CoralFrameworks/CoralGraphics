@@ -95,6 +95,7 @@ TEST(WindowSurfaceMac, PresentsInEveryGrantedColourSpace) {
     { backend::SwapchainColorSpace::DisplayP3, backend::PixelFormat::B8G8R8A8_UNORM, "Display P3" },
     { backend::SwapchainColorSpace::ExtendedLinearP3, backend::PixelFormat::R16G16B16A16_SFLOAT, "EDR P3" },
     { backend::SwapchainColorSpace::Hdr10Pq, backend::PixelFormat::R10G10B10A2_UNORM, "HDR10 PQ" },
+    { backend::SwapchainColorSpace::Hdr10Hlg, backend::PixelFormat::R10G10B10A2_UNORM, "HDR10 HLG" },
   };
 
   for (const SpaceCase& entry: cases) {

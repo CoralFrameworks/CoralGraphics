@@ -37,7 +37,7 @@
 
 /** The same source stamp as the committed SPIR-V copy; a stale fallback fails a test. */
 #ifndef CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST
-#define CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:9166:3709832116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:8600:2892068784;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
+#define CORAL_CANVAS_GLSL_SHADERS_SOURCE_MANIFEST "composite.frag:27293:1785283876;composite.vert:4371:850932064;coverage.frag:9166:3709832116;gradient.frag:17131:3906668714;image.frag:7107:2114146874;image_cubic.frag:4142:672872816;mask.frag:8545:3195844262;path.frag:5408:1305144248;path.vert:6016:1586480104;present.frag:9535:3552170734;quad.frag:13907:4111692756;quad.vert:14876:1113030890;sdf.frag:4186:704651425;sdf_pattern.frag:4388:774748181"
 #endif
 
 namespace graphics {
@@ -1484,7 +1484,7 @@ void main()
 inline constexpr Source kSource{ backend::ShaderStage::Vertex, "path.vert", kEs, kDesktop, kBindings, kBindingCount };
 } // namespace path_vert
 
-// present.frag: 6057 ES bytes, 5836 desktop bytes.
+// present.frag: 6742 ES bytes, 6485 desktop bytes.
 namespace present_frag {
 inline constexpr backend::ShaderBindingDeclaration kBindings[] = {
   { 0, 2, backend::BindingType::UniformBuffer, 1, "PresentUniforms" },
@@ -1550,35 +1550,35 @@ highp vec3 backgroundLinear()
         return vec3(0.0);
     }
     highp vec2 uv = (vTexCoord - uPresent.uBackgroundRect.xy) / uPresent.uBackgroundRect.zw;
-    bool _245 = uv.x < 0.0;
-    bool _253;
-    if (!_245)
+    bool _284 = uv.x < 0.0;
+    bool _292;
+    if (!_284)
     {
-        _253 = uv.y < 0.0;
+        _292 = uv.y < 0.0;
     }
     else
     {
-        _253 = _245;
+        _292 = _284;
     }
-    bool _260;
-    if (!_253)
+    bool _299;
+    if (!_292)
     {
-        _260 = uv.x > 1.0;
+        _299 = uv.x > 1.0;
     }
     else
     {
-        _260 = _253;
+        _299 = _292;
     }
-    bool _267;
-    if (!_260)
+    bool _306;
+    if (!_299)
     {
-        _267 = uv.y > 1.0;
+        _306 = uv.y > 1.0;
     }
     else
     {
-        _267 = _260;
+        _306 = _299;
     }
-    if (_267)
+    if (_306)
     {
         return vec3(0.0);
     }
@@ -1605,16 +1605,16 @@ highp vec3 backgroundLinear()
         {
             if (transfer == 3)
             {
-                highp float _333;
+                highp float _370;
                 if (uPresent.uBackgroundColor.z > 1.0)
                 {
-                    _333 = uPresent.uBackgroundColor.z;
+                    _370 = uPresent.uBackgroundColor.z;
                 }
                 else
                 {
-                    _333 = 1000.0;
+                    _370 = 1000.0;
                 }
-                highp float peak = _333;
+                highp float peak = _370;
                 highp vec3 param_2 = color;
                 color = hlgToLinear(param_2);
                 color *= (pow(max(dot(color, vec3(0.2626999914646148681640625, 0.677999973297119140625, 0.0593000017106533050537109375)), 9.9999999747524270787835121154785e-07), 0.20000000298023223876953125) * (peak / max(uPresent.uParameters.z, 1.0)));
@@ -1638,21 +1638,29 @@ highp vec3 linearToSrgb(highp vec3 linear)
     return mix(linear * 12.9200000762939453125, (pow(linear, vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), step(vec3(0.003130800090730190277099609375), linear));
 }
 
+highp vec3 hlgFromLinear(highp vec3 linear)
+{
+    highp vec3 e = clamp(max(linear, vec3(0.0)) * (uPresent.uParameters.z / 1000.0), vec3(0.0), vec3(1.0));
+    highp vec3 low = sqrt(e * 3.0);
+    highp vec3 high = (log(max((e * 12.0) - vec3(0.28466892242431640625), vec3(9.9999999747524270787835121154785e-07))) * 0.1788327693939208984375) + vec3(0.559910714626312255859375);
+    return mix(low, high, step(vec3(0.083333335816860198974609375), e));
+}
+
 void main()
 {
     highp vec4 sampled = texture(uSource, vTexCoord);
     highp vec3 linear = sampled.xyz;
-    bool _380 = sampled.w > 9.9999997473787516355514526367188e-05;
-    bool _387;
-    if (_380)
+    bool _416 = sampled.w > 9.9999997473787516355514526367188e-05;
+    bool _423;
+    if (_416)
     {
-        _387 = sampled.w < 0.99989998340606689453125;
+        _423 = sampled.w < 0.99989998340606689453125;
     }
     else
     {
-        _387 = _380;
+        _423 = _416;
     }
-    if (_387)
+    if (_423)
     {
         linear /= vec3(sampled.w);
     }
@@ -1681,8 +1689,16 @@ void main()
         }
         else
         {
-            highp vec3 param_2 = clamp(converted, vec3(0.0), vec3(1.0));
-            oColor = vec4(linearToSrgb(param_2), 1.0);
+            if (uPresent.uParameters.x < 2.5)
+            {
+                highp vec3 param_2 = clamp(converted, vec3(0.0), vec3(1.0));
+                oColor = vec4(linearToSrgb(param_2), 1.0);
+            }
+            else
+            {
+                highp vec3 param_3 = converted;
+                oColor = vec4(hlgFromLinear(param_3), 1.0);
+            }
         }
     }
 }
@@ -1747,35 +1763,35 @@ vec3 backgroundLinear()
         return vec3(0.0);
     }
     vec2 uv = (vTexCoord - uPresent.uBackgroundRect.xy) / uPresent.uBackgroundRect.zw;
-    bool _245 = uv.x < 0.0;
-    bool _253;
-    if (!_245)
+    bool _284 = uv.x < 0.0;
+    bool _292;
+    if (!_284)
     {
-        _253 = uv.y < 0.0;
+        _292 = uv.y < 0.0;
     }
     else
     {
-        _253 = _245;
+        _292 = _284;
     }
-    bool _260;
-    if (!_253)
+    bool _299;
+    if (!_292)
     {
-        _260 = uv.x > 1.0;
+        _299 = uv.x > 1.0;
     }
     else
     {
-        _260 = _253;
+        _299 = _292;
     }
-    bool _267;
-    if (!_260)
+    bool _306;
+    if (!_299)
     {
-        _267 = uv.y > 1.0;
+        _306 = uv.y > 1.0;
     }
     else
     {
-        _267 = _260;
+        _306 = _299;
     }
-    if (_267)
+    if (_306)
     {
         return vec3(0.0);
     }
@@ -1802,16 +1818,16 @@ vec3 backgroundLinear()
         {
             if (transfer == 3)
             {
-                float _333;
+                float _370;
                 if (uPresent.uBackgroundColor.z > 1.0)
                 {
-                    _333 = uPresent.uBackgroundColor.z;
+                    _370 = uPresent.uBackgroundColor.z;
                 }
                 else
                 {
-                    _333 = 1000.0;
+                    _370 = 1000.0;
                 }
-                float peak = _333;
+                float peak = _370;
                 vec3 param_2 = color;
                 color = hlgToLinear(param_2);
                 color *= (pow(max(dot(color, vec3(0.2626999914646148681640625, 0.677999973297119140625, 0.0593000017106533050537109375)), 9.9999999747524270787835121154785e-07), 0.20000000298023223876953125) * (peak / max(uPresent.uParameters.z, 1.0)));
@@ -1835,21 +1851,29 @@ vec3 linearToSrgb(vec3 linear)
     return mix(linear * 12.9200000762939453125, (pow(linear, vec3(0.4166666567325592041015625)) * 1.05499994754791259765625) - vec3(0.054999999701976776123046875), step(vec3(0.003130800090730190277099609375), linear));
 }
 
+vec3 hlgFromLinear(vec3 linear)
+{
+    vec3 e = clamp(max(linear, vec3(0.0)) * (uPresent.uParameters.z / 1000.0), vec3(0.0), vec3(1.0));
+    vec3 low = sqrt(e * 3.0);
+    vec3 high = (log(max((e * 12.0) - vec3(0.28466892242431640625), vec3(9.9999999747524270787835121154785e-07))) * 0.1788327693939208984375) + vec3(0.559910714626312255859375);
+    return mix(low, high, step(vec3(0.083333335816860198974609375), e));
+}
+
 void main()
 {
     vec4 sampled = texture(uSource, vTexCoord);
     vec3 linear = sampled.xyz;
-    bool _380 = sampled.w > 9.9999997473787516355514526367188e-05;
-    bool _387;
-    if (_380)
+    bool _416 = sampled.w > 9.9999997473787516355514526367188e-05;
+    bool _423;
+    if (_416)
     {
-        _387 = sampled.w < 0.99989998340606689453125;
+        _423 = sampled.w < 0.99989998340606689453125;
     }
     else
     {
-        _387 = _380;
+        _423 = _416;
     }
-    if (_387)
+    if (_423)
     {
         linear /= vec3(sampled.w);
     }
@@ -1878,8 +1902,16 @@ void main()
         }
         else
         {
-            vec3 param_2 = clamp(converted, vec3(0.0), vec3(1.0));
-            oColor = vec4(linearToSrgb(param_2), 1.0);
+            if (uPresent.uParameters.x < 2.5)
+            {
+                vec3 param_2 = clamp(converted, vec3(0.0), vec3(1.0));
+                oColor = vec4(linearToSrgb(param_2), 1.0);
+            }
+            else
+            {
+                vec3 param_3 = converted;
+                oColor = vec4(hlgFromLinear(param_3), 1.0);
+            }
         }
     }
 }

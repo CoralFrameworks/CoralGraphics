@@ -210,9 +210,9 @@ public:
    * Runs the colour-managed presentation pass.
    *
    * A full-target draw into @p target, sampling @p source: decode sRGB when the source is encoded,
-   * convert Rec.709 primaries to the destination gamut, then write PQ, extended linear or gamma-encoded
-   * P3. It is a separate, synchronous submission because it writes a different target from the frame it
-   * presents; the caller orders the two on the queue with the semaphores it passes.
+   * convert Rec.709 primaries to the destination gamut, then write PQ, HLG, extended linear or
+   * gamma-encoded P3. It is a separate, synchronous submission because it writes a different target from
+   * the frame it presents; the caller orders the two on the queue with the semaphores it passes.
    */
   backend::Result present(const RenderTarget& source, RenderTarget& target,
     const PresentationParameters& parameters,
@@ -1974,5 +1974,4 @@ private:
 } // namespace graphics
 
 #endif // CORAL_GPU_GPU_RENDERER_H
-
 

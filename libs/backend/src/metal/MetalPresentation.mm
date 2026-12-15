@@ -142,6 +142,10 @@ Result MetalDevice::createSwapchain(const SwapchainDescriptor& descriptor, Swapc
       swapchain.format = PixelFormat::R10G10B10A2_UNORM;
       swapchain.colorSpace = SwapchainColorSpace::Hdr10Pq;
       break;
+    case SwapchainColorSpace::Hdr10Hlg:
+      swapchain.format = PixelFormat::R10G10B10A2_UNORM;
+      swapchain.colorSpace = SwapchainColorSpace::Hdr10Hlg;
+      break;
   }
   if (mIos) {
     // iOS has no swap-interval or display-sync control: the compositor presents the drawable at the display's refresh
@@ -195,6 +199,10 @@ Result MetalDevice::createSwapchain(const SwapchainDescriptor& descriptor, Swapc
       break;
     case SwapchainColorSpace::Hdr10Pq:
       colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_PQ);
+      extendedRange = true;
+      break;
+    case SwapchainColorSpace::Hdr10Hlg:
+      colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_HLG);
       extendedRange = true;
       break;
   }

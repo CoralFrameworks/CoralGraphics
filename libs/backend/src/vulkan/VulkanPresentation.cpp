@@ -220,6 +220,10 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
     [](const VkSurfaceFormatKHR& candidate) {
       return candidate.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
     });
+  mCapabilities.hdr10HlgSwapchain = std::any_of(formats.begin(), formats.end(),
+    [](const VkSurfaceFormatKHR& candidate) {
+      return candidate.colorSpace == VK_COLOR_SPACE_HDR10_HLG_EXT;
+    });
 
   // The requested format is tried first because the canvas's pipelines are compiled for it and a
   // dynamic-rendering pipeline's attachment format has to match. The fallback list is the usual
@@ -227,12 +231,15 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
   const VkFormat requested = toVkFormat(descriptor.format);
   VkSurfaceFormatKHR chosen = formats.front();
   bool found = false;
-  // ## HDR10 first, and only when asked
+  // ## HDR first, and only when asked
   //
-  // The canvas writes sRGB-encoded numbers; the HDR output stage converts them to PQ on the way into
-  // this swapchain. A surface that lists neither half of the pair gets a warning and the SDR path,
-  // because a window that refused to open would be a worse answer than one that presents SDR.
-  const bool wantsHdr = descriptor.colorSpace == SwapchainColorSpace::Hdr10Pq;
+  // The canvas writes sRGB-encoded numbers; the output stage converts them to the granted transfer
+  // on the way into this swapchain. An HLG surface that does not offer an HLG pair falls back to
+  // the HDR10 PQ container when one is present, so an HLG presentation still reaches the display.
+  // A surface that offers neither gets a warning and the SDR path, because a window that refused to
+  // open would be a worse answer than one that presents SDR.
+  const bool wantsHdrPq = descriptor.colorSpace == SwapchainColorSpace::Hdr10Pq;
+  const bool wantsHlg = descriptor.colorSpace == SwapchainColorSpace::Hdr10Hlg;
   const bool wantsP3 = descriptor.colorSpace == SwapchainColorSpace::DisplayP3;
   const bool wantsEdr = descriptor.colorSpace == SwapchainColorSpace::ExtendedLinearP3;
   if (wantsP3) {
@@ -269,7 +276,38 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
               "the swapchain falls back to SDR");
     }
   }
-  if (wantsHdr) {
+  if (wantsHlg) {
+    for (const VkSurfaceFormatKHR& candidate: formats) {
+      if (candidate.colorSpace == VK_COLOR_SPACE_HDR10_HLG_EXT &&
+          candidate.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32) {
+        chosen = candidate;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      for (const VkSurfaceFormatKHR& candidate: formats) {
+        if (candidate.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT &&
+            candidate.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32) {
+          chosen = candidate;
+          found = true;
+          emitMessage(MessageSeverity::Warning,
+                  "HLG output was requested but this surface offers no HLG pair; the swapchain uses "
+                  "the HDR10 PQ container instead");
+          break;
+        }
+      }
+    }
+    if (!found) {
+      std::string offered = "HLG output was requested but no HLG or PQ pair was offered; formats:";
+      for (const VkSurfaceFormatKHR& candidate: formats) {
+        offered += " (" + std::to_string(static_cast<int>(candidate.format)) + ", cs " +
+          std::to_string(static_cast<int>(candidate.colorSpace)) + ")";
+      }
+      emitMessage(MessageSeverity::Warning, offered);
+    }
+  }
+  if (wantsHdrPq) {
     for (const VkSurfaceFormatKHR& candidate: formats) {
       if (candidate.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT &&
           candidate.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32) {
@@ -427,7 +465,8 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
   // The SDR path needs a non-sRGB UNORM attachment; the HDR path needs its own 10-bit pair, which was
   // selected above. Anything else is a surface this renderer cannot feed and is refused rather than
   // rendered into with the wrong numbers.
-  const bool hdr10 = chosen.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT &&
+  const bool hdr10 = (chosen.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT ||
+                      chosen.colorSpace == VK_COLOR_SPACE_HDR10_HLG_EXT) &&
                      chosen.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32;
   if (!hdr10 && (chosen.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR || chosenPixelFormat == PixelFormat::Undefined ||
       getPixelFormatInfo(chosenPixelFormat).srgb)) {
@@ -541,6 +580,7 @@ Result VulkanDevice::createSwapchainObjects(const SwapchainDescriptor& descripto
     chosen.colorSpace == VK_COLOR_SPACE_DISPLAY_P3_NONLINEAR_EXT ? SwapchainColorSpace::DisplayP3
     : chosen.colorSpace == VK_COLOR_SPACE_DISPLAY_P3_LINEAR_EXT  ? SwapchainColorSpace::ExtendedLinearP3
     : chosen.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT       ? SwapchainColorSpace::Hdr10Pq
+    : chosen.colorSpace == VK_COLOR_SPACE_HDR10_HLG_EXT          ? SwapchainColorSpace::Hdr10Hlg
                                                                  : SwapchainColorSpace::Srgb;
   swapchain->imageCount = static_cast<uint32_t>(images.size());
   swapchain->images = std::move(images);

@@ -93,8 +93,9 @@ public:
    *
    * A `YUV420` view is the HDR path: its `p010`, `bt2020`, `hdr`, `hdrTransfer` and HDR10 metadata fields
    * drive the import and tone mapping, and the graph receives the converted frame (SDR RGBA8 by
-   * default; setGpuOutputFormat(RGBA16F) keeps linear HDR for a later pass). The non-YUV overloads
-   * keep the historical RGBA/BGRA behaviour.
+   * default; setGpuOutputFormat(RGBA16F) keeps linear HDR for a later pass, converting an SDR
+   * source to linear BT.2020 at BT.2408's 203-nit diffuse white). The non-YUV overloads keep the
+   * historical RGBA/BGRA behaviour.
    */
   EffectResult submit(const PixelBufferView& view) override;
 
@@ -121,9 +122,11 @@ public:
    * GPU output format of the bi-planar YUV conversion: RGBA8 (the SDR default) or RGBA16F.
    *
    * With RGBA16F an HDR P010/NV12 surface is delivered as linear light normalized to 10000 nits
-   * instead of the tone-mapped SDR RGBA8 result. The setting does not convert RGBA/BGRA textures.
+   * instead of the tone-mapped SDR RGBA8 result; an SDR NV12 surface is decoded to linear BT.2020 at
+   * 203-nit white. The setting does not convert RGBA/BGRA textures.
    */
   void setGpuOutputFormat(EffectPixelFormat format);
+  [[nodiscard]] EffectPixelFormat gpuOutputFormat() const noexcept;
 
   bool hasFrame() const noexcept override;
   bool repeatLastFrame() const noexcept override;

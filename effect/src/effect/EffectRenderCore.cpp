@@ -454,6 +454,24 @@ void collectDeviceMessage(const backend::MessageSeverity severity, const char* c
   log->text += message;
 }
 
+/**
+ * Returns the shader tail that converts an SDR-encoded RGB value into the linear BT.2020 graph
+ * value (10000-nit normalized). The linear HDR graph carries SDR sources at BT.2408's 203-nit white
+ * so a mixed SDR/HDR composition keeps the SDR picture at its intended diffuse white.
+ */
+std::string sdrToLinearHdrSource(const bool bt2020, const std::string& value = "rgb") {
+  std::string code = "      vec3 encoded = clamp(" + value + ", 0.0, 1.0);\n"
+                     "      vec3 linear = mix(encoded / 12.92, pow((encoded + 0.055) / 1.055, "
+                     "vec3(2.4)), step(vec3(0.04045), encoded));\n";
+  if (!bt2020) {
+    code += "      linear = vec3(dot(linear, vec3(0.627404, 0.329282, 0.043314)),\n"
+            "                    dot(linear, vec3(0.069097, 0.919540, 0.011363)),\n"
+            "                    dot(linear, vec3(0.016392, 0.088013, 0.895595)));\n";
+  }
+  code += "      return vec4(max(linear, vec3(0.0)) * 0.0203, 1.0);\n";
+  return code;
+}
+
 } // namespace anonymous
 
 bool RenderCore::initialize(const EffectEngineConfig& config, const backend::SurfaceDescriptor* surface,
@@ -699,6 +717,7 @@ void RenderCore::destroySharedResources() noexcept {
   mYuvFullRange = false;
   mYuvP010 = false;
   mYuvHdr = false;
+  mYuvTarget = EffectPixelFormat::RGBA8;
   mYuvWidth = 0;
   mYuvHeight = 0;
   if (mQuad.valid()) mDevice->destroyBuffer(mQuad);
@@ -1332,12 +1351,20 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
             "      vec3 linear = 10000.0 * pow(max(eotf - 0.8359375, vec3(0.0)) /"
             " (18.8515625 - 18.6875 * eotf), vec3(1.0 / 0.1593017578));\n";
       }
-      body += "      return vec4(effectToneMapSdr(linear, " +
-              std::to_string(static_cast<int>(resolvedMode)) + ", " +
-              std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
+      if (targetFormat == EffectPixelFormat::RGBA16F) {
+        body += "      return vec4(linear / 10000.0, 1.0);\n";
+      } else {
+        body += "      return vec4(effectToneMapSdr(linear, " +
+                std::to_string(static_cast<int>(resolvedMode)) + ", " +
+                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
+      }
 
     } else {
-      body += "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+      if (targetFormat == EffectPixelFormat::RGBA16F) {
+        body += sdrToLinearHdrSource(bt2020);
+      } else {
+        body += "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+      }
     }
     snapshot->desc.fragmentSource = body;
     snapshot->hash = hashProgram(snapshot->desc, snapshot->parameters, {}, 0);
@@ -1434,7 +1461,8 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
   if (mYuvProgram == nullptr || mYuvBt709 != bt709 || mYuvBt2020 != bt2020 ||
       mYuvFullRange != fullRange ||
       mYuvP010 != p010 || mYuvHdr != hdr || mYuvHdrTransfer != hdrTransfer ||
-      mYuvToneMap != resolvedMode || mYuvExposure != exposure || mYuvPaperWhite != resolvedPaper) {
+      mYuvTarget != targetFormat || mYuvToneMap != resolvedMode || mYuvExposure != exposure ||
+      mYuvPaperWhite != resolvedPaper) {
     auto snapshot = std::make_shared<ProgramSnapshot>();
     snapshot->desc.name = "effect/yuv420-gpu";
     snapshot->desc.authoring = EffectShaderAuthoring::Body;
@@ -1496,7 +1524,8 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
       } else {
         body += "      return vec4(effectToneMapSdr(linear, " +
                 std::to_string(static_cast<int>(resolvedMode)) + ", " +
-                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
+                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) +
+                ", effectParams(0).x, effectParams(1).x, effectParams(2).x), 1.0);\n";
       }
     } else if (p010) {
       const std::string rV = bt2020 ? "1.4746" : "1.793";
@@ -1504,8 +1533,12 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
       const std::string gV = bt2020 ? "0.57135" : "0.533";
       const std::string bU = bt2020 ? "1.8814" : "2.112";
       body += "      vec3 rgb = vec3(yy + " + rV + " * vv, yy - " + gU + " * uu - " + gV +
-              " * vv, yy + " + bU + " * uu);\n"
-              "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+              " * vv, yy + " + bU + " * uu);\n";
+      if (targetFormat == EffectPixelFormat::RGBA16F) {
+        body += sdrToLinearHdrSource(bt2020);
+      } else {
+        body += "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+      }
     } else {
       std::string rV = "1.59375";
       std::string gU = "0.390625";
@@ -1542,8 +1575,12 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
         bU = "1.765625";
       }
       body += "      vec3 rgb = vec3(yy + " + rV + " * vv, yy - " + gU + " * uu - " + gV +
-              " * vv, yy + " + bU + " * uu) / 255.0;\n"
-              "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+              " * vv, yy + " + bU + " * uu) / 255.0;\n";
+      if (targetFormat == EffectPixelFormat::RGBA16F) {
+        body += sdrToLinearHdrSource(bt2020);
+      } else {
+        body += "      return vec4(clamp(rgb, 0.0, 1.0), 1.0);\n";
+      }
     }
     snapshot->desc.fragmentSource = body;
     snapshot->hash = hashProgram(snapshot->desc, snapshot->parameters, {}, 0);
@@ -1555,6 +1592,7 @@ bool RenderCore::convertYuv420(backend::CommandBuffer* const commands, const uin
     mYuvP010 = p010;
     mYuvHdr = hdr;
     mYuvHdrTransfer = hdrTransfer;
+    mYuvTarget = targetFormat;
     mYuvToneMap = resolvedMode;
     mYuvExposure = exposure;
     mYuvPaperWhite = resolvedPaper;
@@ -1746,10 +1784,15 @@ bool RenderCore::convertHardwareBufferYuv(backend::CommandBuffer* const commands
       } else {
         body += "      return vec4(effectToneMapSdr(linear, " +
                 std::to_string(static_cast<int>(resolvedMode)) + ", " +
-                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) + "), 1.0);\n";
+                std::to_string(resolvedPaper) + ", " + std::to_string(exposure) +
+                ", effectParams(0).x, effectParams(1).x, effectParams(2).x), 1.0);\n";
       }
     } else {
-      body += "      return vec4(rgb, 1.0);\n";
+      if (targetFormat == EffectPixelFormat::RGBA16F) {
+        body += sdrToLinearHdrSource(bt2020);
+      } else {
+        body += "      return vec4(rgb, 1.0);\n";
+      }
     }
     snapshot->desc.fragmentSource = std::move(body);
     mHardwareProgram.reset(programFor(snapshot, error));

@@ -30,13 +30,15 @@ namespace coral {
  *
  * `linear` is true when the caller must decode SDR-encoded values to linear light, multiply by
  * `rows`, and encode the result again. `pq` selects an HDR10 PQ target encoding at the SDR diffuse
- * white level in `sdrWhiteNits` (SDR-in-HDR presentation); otherwise the result is SDR-encoded. When
- * `linear` is false the conversion is the identity and the encoded values can be passed through
- * unchanged.
+ * white level in `sdrWhiteNits` (SDR-in-HDR presentation) and `hlg` selects an HLG target encoding;
+ * with neither the result is SDR-encoded. When `linear` is false the conversion is the identity and
+ * the encoded values can be passed through unchanged.
  */
 struct EffectColorConversion {
   bool linear = false;
   bool pq = false;
+  /** Encode an HLG target from linear light. */
+  bool hlg = false;
   /** The source is already linear HDR (normalized to 10000 nits), not SDR-encoded. */
   bool sourceLinear = false;
   /** Tone-map a linear HDR source to SDR instead of applying a primary conversion. */
@@ -54,10 +56,10 @@ struct EffectColorConversion {
 /**
  * Returns the colour conversion from @p source to @p target.
  *
- * BT.2020 SDR and sRGB are understood as sources, Display P3/sRGB as SDR targets, and BT.2020 PQ as
- * an HDR10 target for an SDR graph (SDR-in-HDR presentation). A linear HDR source (the all-HDR
- * RGBA16F graph, normalized to 10000 nits) maps to BT.2020 PQ directly or tone-maps to sRGB. Any
- * other pair returns the identity.
+ * BT.2020 SDR and sRGB are understood as sources, Display P3/sRGB as SDR targets, and BT.2020
+ * PQ/HLG as HDR targets for an SDR graph (SDR-in-HDR presentation). A linear HDR source (the
+ * RGBA16F graph, normalized to 10000 nits) maps to BT.2020 PQ or HLG directly or tone-maps to sRGB.
+ * Any other pair returns the identity.
  */
 [[nodiscard]] inline EffectColorConversion effectColorConversion(const EffectColorSpace source,
     const EffectColorSpace target) {
@@ -129,6 +131,13 @@ struct EffectColorConversion {
       conversion.sdrWhiteNits = 10000.0f;
       return conversion;
     }
+    if (target == EffectColorSpace::BT2020HLG) {
+      conversion.linear = true;
+      conversion.hlg = true;
+      conversion.sourceLinear = true;
+      conversion.sdrWhiteNits = 10000.0f;
+      return conversion;
+    }
     if (target == EffectColorSpace::SRGB) {
       conversion.linear = true;
       conversion.sourceLinear = true;
@@ -137,10 +146,14 @@ struct EffectColorConversion {
     }
     return conversion;
   }
-  if (target == EffectColorSpace::BT2020PQ &&
+  if ((target == EffectColorSpace::BT2020PQ || target == EffectColorSpace::BT2020HLG) &&
       (source == EffectColorSpace::SRGB || source == EffectColorSpace::BT2020SDR)) {
     conversion.linear = true;
-    conversion.pq = true;
+    if (target == EffectColorSpace::BT2020PQ) {
+      conversion.pq = true;
+    } else {
+      conversion.hlg = true;
+    }
     if (source == EffectColorSpace::SRGB) {
       conversion.rows[0][0] = 0.627404f;
       conversion.rows[0][1] = 0.329282f;
@@ -203,6 +216,15 @@ struct EffectColorConversion {
                   "  vec3 pq = pow((vec3(0.8359375) + vec3(18.8515625) * y) / "
                   "(vec3(1.0) + vec3(18.6875) * y), vec3(78.84375));\n"
                   "  return vec4(clamp(pq, 0.0, 1.0), c.a);";
+  }
+  if (conversion.hlg) {
+    std::ostringstream scale;
+    scale << std::fixed << std::setprecision(9) << (conversion.sdrWhiteNits / 10000.0f);
+    return base + "  vec3 scaled = max(converted, vec3(0.0)) * " + scale.str() + ";\n"
+                  "  vec3 e = clamp(scaled * 10.0, 0.0, 1.0);\n"
+                  "  vec3 low = sqrt(3.0 * e);\n"
+                  "  vec3 high = 0.17883277 * log(max(12.0 * e - 0.28466892, vec3(1.0e-6))) + 0.55991073;\n"
+                  "  return vec4(mix(low, high, step(vec3(1.0 / 12.0), e)), c.a);";
   }
   if (conversion.linearTarget) {
     std::ostringstream scale;

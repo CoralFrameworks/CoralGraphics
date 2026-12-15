@@ -352,7 +352,7 @@ bool WindowSurface::initialize(backend::Device* device, const bool ownsDevice, c
   //
   // The surface only *asks*; the backend grants or falls back, and `SwapchainInfo::colorSpace` below is
   // what the presentation pass reads. A 16F swapchain is the EDR path (values above 1.0 have headroom);
-  // PQ needs a 10-bit UNORM target; P3 SDR is an ordinary 8-bit target with a wide-gamut colour space.
+  // PQ and HLG need a 10-bit UNORM target; P3 SDR is an ordinary 8-bit target with a wide-gamut colour space.
   impl.requestedColorSpace = configuration.outputColorSpace;
   impl.sdrWhiteNits = configuration.sdrWhiteNits > 0.0f ? configuration.sdrWhiteNits : 203.0f;
   swapchainDescriptor.presentMode = configuration.presentMode;
@@ -372,6 +372,10 @@ bool WindowSurface::initialize(backend::Device* device, const bool ownsDevice, c
     case backend::SwapchainColorSpace::Hdr10Pq:
       swapchainDescriptor.format = backend::PixelFormat::R10G10B10A2_UNORM;
       swapchainDescriptor.colorSpace = backend::SwapchainColorSpace::Hdr10Pq;
+      break;
+    case backend::SwapchainColorSpace::Hdr10Hlg:
+      swapchainDescriptor.format = backend::PixelFormat::R10G10B10A2_UNORM;
+      swapchainDescriptor.colorSpace = backend::SwapchainColorSpace::Hdr10Hlg;
       break;
   }
   const backend::Result swapchainResult = device->createSwapchain(swapchainDescriptor, &impl.swapchain);
@@ -415,7 +419,8 @@ bool WindowSurface::initialize(backend::Device* device, const bool ownsDevice, c
   impl.pqOutput = false;
   for (RenderTarget& slot: impl.targets) slot.pqOutput = false;
   impl.target.pqOutput = false;
-  if (impl.colorSpace == backend::SwapchainColorSpace::Hdr10Pq) {
+  if (impl.colorSpace == backend::SwapchainColorSpace::Hdr10Pq ||
+      impl.colorSpace == backend::SwapchainColorSpace::Hdr10Hlg) {
     // HDR10 static metadata: the PQ numbers alone do not tell the compositor what they mean. The values
     // describe SDR content in an HDR container (BT.2408 white at 203 cd/m^2), which is what the output
     // stage encodes; a backend without VK_EXT_hdr_metadata reports Unsupported, which is accepted here.
@@ -653,7 +658,8 @@ void WindowSurface::setHdrStaticMetadata(const uint16_t maxContentLightLevel,
   mImpl->maxContentLightLevel = maxContentLightLevel;
   mImpl->maxFrameAverageLightLevel = maxFrameAverageLightLevel;
   if (mImpl->device == nullptr || !mImpl->swapchain.valid() ||
-      mImpl->colorSpace != backend::SwapchainColorSpace::Hdr10Pq) {
+      (mImpl->colorSpace != backend::SwapchainColorSpace::Hdr10Pq &&
+       mImpl->colorSpace != backend::SwapchainColorSpace::Hdr10Hlg)) {
     return;
   }
   backend::HdrMetadata hdr;
@@ -734,7 +740,7 @@ bool WindowSurface::blitToSwapchain(bool waitAcquire) {
   // The first pass is the linear 16F presentation pass. It decodes the canvas, converts Rec.709 to
   // Display P3 and writes float values, so the second pass has a target that can hold highlight
   // headroom and does not band. The second pass writes the encoding the granted swapchain needs: PQ,
-  // extended linear (EDR) or gamma-encoded P3.
+  // HLG, extended linear (EDR) or gamma-encoded P3.
   constexpr backend::PixelFormat kLinearFormat = backend::PixelFormat::R16G16B16A16_SFLOAT;
   if (!mImpl->linearTarget.isValid() || mImpl->linearTarget.width != mImpl->width ||
       mImpl->linearTarget.height != mImpl->height || mImpl->linearTarget.format != kLinearFormat) {

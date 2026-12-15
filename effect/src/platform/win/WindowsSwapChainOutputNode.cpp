@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iterator>
 #include <mutex>
 #include <string>
@@ -73,8 +74,22 @@ bool clientSize(HWND window, uint32_t& width, uint32_t& height) {
   RECT rect{};
   if (window == nullptr || GetClientRect(window, &rect) == FALSE) return false;
   if (rect.right <= rect.left || rect.bottom <= rect.top) return false;
-  width = static_cast<uint32_t>(rect.right - rect.left);
-  height = static_cast<uint32_t>(rect.bottom - rect.top);
+  float logicalWidth = static_cast<float>(rect.right - rect.left);
+  float logicalHeight = static_cast<float>(rect.bottom - rect.top);
+  // GetClientRect is virtualized for a DPI-unaware process. The swapchain has to hold physical
+  // pixels, so undo that virtualization; a DPI-aware process already receives physical pixels.
+  bool dpiUnaware = false;
+  if (const auto context = GetThreadDpiAwarenessContext(); context != nullptr) {
+    dpiUnaware = GetAwarenessFromDpiAwarenessContext(context) == DPI_AWARENESS_UNAWARE;
+  }
+  const UINT dpi = dpiUnaware ? GetDpiForWindow(window) : 0;
+  if (dpi > 0) {
+    const float scale = static_cast<float>(dpi) / 96.0f;
+    logicalWidth *= scale;
+    logicalHeight *= scale;
+  }
+  width = static_cast<uint32_t>(std::lround(logicalWidth));
+  height = static_cast<uint32_t>(std::lround(logicalHeight));
   return true;
 }
 
@@ -129,9 +144,11 @@ backend::SwapchainColorSpace requestedSwapchainColorSpace(const EffectOutputConf
   if (config.colorSpace == EffectColorSpace::DisplayP3) {
     return backend::SwapchainColorSpace::DisplayP3;
   }
-  if (config.colorSpace == EffectColorSpace::BT2020PQ ||
-      config.colorSpace == EffectColorSpace::BT2020HLG) {
+  if (config.colorSpace == EffectColorSpace::BT2020PQ) {
     return backend::SwapchainColorSpace::Hdr10Pq;
+  }
+  if (config.colorSpace == EffectColorSpace::BT2020HLG) {
+    return backend::SwapchainColorSpace::Hdr10Hlg;
   }
   return backend::SwapchainColorSpace::Srgb;
 }
@@ -142,6 +159,9 @@ EffectColorSpace grantedEffectColorSpace(const backend::SwapchainColorSpace colo
   }
   if (colorSpace == backend::SwapchainColorSpace::Hdr10Pq) {
     return EffectColorSpace::BT2020PQ;
+  }
+  if (colorSpace == backend::SwapchainColorSpace::Hdr10Hlg) {
+    return EffectColorSpace::BT2020HLG;
   }
   return EffectColorSpace::SRGB;
 }
@@ -604,7 +624,8 @@ private:
     swapchain.surface = mSurface;
     swapchain.width = width;
     swapchain.height = height;
-    swapchain.format = requested == backend::SwapchainColorSpace::Hdr10Pq
+    swapchain.format = (requested == backend::SwapchainColorSpace::Hdr10Pq ||
+                        requested == backend::SwapchainColorSpace::Hdr10Hlg)
                          ? backend::PixelFormat::R10G10B10A2_UNORM
                          : backend::PixelFormat::R8G8B8A8_UNORM;
     swapchain.colorSpace = requested;
@@ -635,7 +656,8 @@ private:
       mSnapshot.reset();
       mProgram = nullptr;
     }
-    if (info.colorSpace == backend::SwapchainColorSpace::Hdr10Pq &&
+    if ((info.colorSpace == backend::SwapchainColorSpace::Hdr10Pq ||
+         info.colorSpace == backend::SwapchainColorSpace::Hdr10Hlg) &&
         (!mHdrMetadataSet || !sameHdrMetadata(mAppliedHdrMetadata, hdrMetadata))) {
       (void)device->setHdrMetadata(mState->swapchain, toBackendHdrMetadata(hdrMetadata));
       mAppliedHdrMetadata = hdrMetadata;

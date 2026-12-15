@@ -409,6 +409,12 @@ public:
   /** The device the running engine renders with, or null before `start()`. */
   [[nodiscard]] backend::Device* device() const noexcept;
 
+  /** Whether the running device reports a Windows adapter LUID. */
+  [[nodiscard]] bool hasAdapterLuid() const noexcept;
+
+  /** The Windows adapter LUID of the running device, or zero when it is unknown. */
+  [[nodiscard]] uint64_t adapterLuid() const noexcept;
+
   [[nodiscard]] bool isRunning() const noexcept;
   [[nodiscard]] bool isPaused() const noexcept;
 

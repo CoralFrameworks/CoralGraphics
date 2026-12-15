@@ -129,9 +129,11 @@ struct RenderTargetDescription {
  * What the colour-managed presentation pass should do with one source target.
  *
  * The source is either the canvas's 8-bit sRGB target (`sourceIsLinear == false`) or the linear P3
- * 16F target the first presentation stage produced. `outputColorSpace` says how the result is written:
- * PQ, extended linear or gamma-encoded P3. The pass is separate from the canvas so that the canvas can
- * keep its premultiplied 8-bit sRGB contract while the window does its colour management in float.
+ * 16F target the first presentation stage produced. The pass converts the source primaries to the
+ * destination primaries (Rec.709 for sRGB, BT.2020 for PQ/HLG, Display P3 for the P3 spaces), and
+ * `outputColorSpace` says how the result is written: PQ, HLG, extended linear or gamma-encoded P3.
+ * The pass is separate from the canvas so that the canvas can keep its premultiplied 8-bit sRGB
+ * contract while the window does its colour management in float.
  */
 struct PresentationBackground {
   /** The HDR texture to composite behind the UI canvas. An invalid image leaves the canvas opaque. */
@@ -147,7 +149,7 @@ struct PresentationParameters {
   bool sourceIsLinear = false;
   /** The encoding written into the destination. Only the HDR/P3 values are meaningful here. */
   backend::SwapchainColorSpace outputColorSpace = backend::SwapchainColorSpace::Srgb;
-  /** SDR diffuse white in cd/m^2, used by the PQ encode. */
+  /** SDR diffuse white in cd/m^2, used by the PQ/HLG encode. */
   float sdrWhiteNits = 203.0f;
   /** Optional HDR background composited under the UI canvas in the first presentation stage. */
   PresentationBackground background;
@@ -506,4 +508,3 @@ private:
 } // namespace graphics::gpu
 
 #endif // CORAL_GPU_CONTEXT_IMPL_H
-

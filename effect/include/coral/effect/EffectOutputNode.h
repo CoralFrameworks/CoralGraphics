@@ -97,7 +97,7 @@ enum class EffectPresentOverflow : uint8_t {
 };
 
 /**
- * Static HDR10 metadata for an output that can present a PQ swapchain.
+ * Static HDR10 metadata for an output that can present a PQ or HLG swapchain.
  *
  * The defaults describe BT.2020 primaries with an SDR graph in an HDR10 container. An all-HDR graph
  * can carry the composition's content light levels through maxContentLightLevel /
@@ -137,7 +137,7 @@ struct EffectOutputConfig {
    */
   EffectColorSpace sourceColorSpace = EffectColorSpace::SRGB;
   /**
-   * Static HDR10 metadata used when the target grants a PQ swapchain. The defaults describe an SDR
+   * Static HDR10 metadata used when the target grants a PQ or HLG swapchain. The defaults describe an SDR
    * graph in an HDR10 container; an all-HDR graph can carry the composition's content light levels.
    */
   EffectHdrMetadata hdrMetadata;

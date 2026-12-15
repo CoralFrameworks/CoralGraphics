@@ -185,16 +185,17 @@ tick that drives frames, and the text APIs a font picker needs.
 
 ### Colour-managed presentation
 
-`WindowSurface::Configuration::outputColorSpace` asks for `Srgb`, `DisplayP3`, `ExtendedLinearP3` or `Hdr10Pq`. Any
+`WindowSurface::Configuration::outputColorSpace` asks for `Srgb`, `DisplayP3`, `ExtendedLinearP3`, `Hdr10Pq` or
+`Hdr10Hlg`. Any
 space other than `Srgb` goes through a **linear 16F presentation pass**:
 
 ```
-canvas (RGBA8, sRGB) -> RGBA16F linear Display P3 -> display encoding (PQ / extended linear / P3 gamma)
+canvas (RGBA8, sRGB) -> RGBA16F linear Display P3 -> display encoding (PQ / HLG / extended linear / P3 gamma)
 ```
 
 The first pass decodes the canvas, converts Rec.709 primaries to the output gamut and writes float values; the second
 writes the swapchain encoding. The intermediate is where values above diffuse white can exist without banding, so an
-EDR surface or a PQ signal keeps its headroom. `sdrWhiteNits` (203 by default, BT.2408) sets diffuse white in the HDR
+EDR surface or a PQ/HLG signal keeps its headroom. `sdrWhiteNits` (203 by default, BT.2408) sets diffuse white in the HDR
 signal. `displayColorSpace()` reports what the backend granted, and `diagnostics()` says why a request fell back.
 
 The Metal backend configures the `CAMetalLayer` for each space (`CGColorSpace` plus
@@ -207,10 +208,10 @@ swapchain and converts the graph's BT.2020 SDR primaries to the granted Display 
 the present pass; `EffectColorConversion.h` supplies the linear-light primary matrices. With an SDR
 graph the node can request an HDR10 PQ 10-bit swapchain and encode at the SDR white level (an
 SDR-in-HDR container). It also accepts RGBA16F with `sourceColorSpace = Linear`: a true linear HDR
-graph is encoded directly to PQ when the swapchain grants Hdr10Pq, and tone-mapped to sRGB when only
-an SDR swapchain is available. The HLG target reuses the HDR10 PQ container; a native HLG swapchain is
-not supported. `EffectOutputConfig::hdrMetadata` carries static HDR10 metadata (content light levels)
-for the PQ swapchain. On the input side,
+graph is encoded directly to PQ or HLG when the swapchain grants Hdr10Pq or Hdr10Hlg, and tone-mapped
+to sRGB when only an SDR swapchain is available. An HLG target uses a native HLG swapchain when one is
+granted and otherwise falls back to the HDR10 PQ container. `EffectOutputConfig::hdrMetadata` carries
+static HDR10 metadata (content light levels) for the HDR swapchain. On the input side,
 `WindowsD3D11InputNode::setGpuOutputFormat(RGBA16F)` keeps a P010/NV12 HDR surface as linear HDR for a
 later pass instead of tone-mapping it to SDR RGBA8. `ImageInputNode` now preserves the image's format
 and colour space, and the effect image upload supports RGBA16F, so a linear RGBA16F background can feed

@@ -527,10 +527,14 @@ EffectResult EngineImpl::startLocked() {
     }
   }
 
-  std::unique_lock<std::mutex> lock(mInitMutex);
-  mInitCv.wait(lock, [this] { return mInitialized; });
-  const EffectResult result = mInitResult;
-  lock.unlock();
+  EffectResult result = EffectResult::Success;
+  {
+    // Scoped so the wait lock is released before the lifecycle work below; the lock guard owns
+    // the release on every path, including a throw from the cache diagnostics.
+    std::unique_lock<std::mutex> lock(mInitMutex);
+    mInitCv.wait(lock, [this] { return mInitialized; });
+    result = mInitResult;
+  }
   if (result != EffectResult::Success) {
     // The lifecycle lock is already held here, so the internal form is used: calling the public `stop()`
     // would deadlock on it. It also reaps the handle the failed thread left behind.
@@ -1774,6 +1778,16 @@ backend::Device* EffectEngine::device() const noexcept {
   if (mImpl == nullptr) return nullptr;
   const auto* core = mImpl->core();
   return core != nullptr ? core->device() : nullptr;
+}
+
+bool EffectEngine::hasAdapterLuid() const noexcept {
+  const auto* device = this->device();
+  return device != nullptr && device->getInfo().adapterLuidValid;
+}
+
+uint64_t EffectEngine::adapterLuid() const noexcept {
+  const auto* device = this->device();
+  return device != nullptr ? device->getInfo().adapterLuid : 0;
 }
 
 bool EffectEngine::isRunning() const noexcept {

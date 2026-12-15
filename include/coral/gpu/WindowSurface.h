@@ -159,14 +159,17 @@ class WindowSurface final {
      *
      * `Srgb` is the SDR default and the only one the OpenGL backend can honour. `DisplayP3` is
      * wide-gamut SDR, `ExtendedLinearP3` is a 16-bit float EDR surface whose values above 1.0 carry
-     * highlight headroom, and `Hdr10Pq` is PQ-encoded HDR10. The backend may grant `Srgb` to a request
-     * it cannot honour; `displayColorSpace()` reports what was granted and `diagnostics()` says why.
+     * highlight headroom, `Hdr10Pq` is PQ-encoded HDR10 and `Hdr10Hlg` is HLG-encoded HDR10. A
+     * backend may grant `Srgb` (or, for an HLG request without a native HLG pair, `Hdr10Pq`) to a
+     * request it cannot honour; `displayColorSpace()` reports what was granted and `diagnostics()`
+     * says why.
      *
      * Every non-SRGB space goes through the linear 16F presentation pass: the canvas still records
      * 8-bit sRGB, that pass decodes it to linear Display P3 in a floating-point target, and a second
-     * pass writes the display encoding (PQ, extended linear or gamma-encoded P3). The intermediate is
-     * where values above diffuse white can exist without banding; doing the transform in the 8-bit
-     * canvas would clip them before the window saw them.
+     * pass converts those primaries to the destination (BT.2020 for PQ/HLG, Display P3 for the P3
+     * spaces) and writes the display encoding (PQ, HLG, extended linear or gamma-encoded P3). The
+     * intermediate is where values above diffuse white can exist without banding; doing the transform
+     * in the 8-bit canvas would clip them before the window saw them.
      */
     backend::SwapchainColorSpace outputColorSpace = backend::SwapchainColorSpace::Srgb;
 
@@ -174,8 +177,9 @@ class WindowSurface final {
      * Diffuse white for the HDR/EDR presentation, in cd/m^2 (nits).
      *
      * BT.2408 puts SDR reference white at 203 cd/m^2 in an HDR container. The presentation pass maps
-     * canvas white to this value and PQ-encodes it against PQ's 10000 cd/m^2 range, so changing this
-     * number moves the whole picture within the HDR signal rather than changing its contrast.
+     * canvas white to this value and encodes it into the HDR signal (PQ against its 10000 cd/m^2 range,
+     * HLG against its 1000 cd/m^2 nominal peak), so changing this number moves the whole picture within
+     * the HDR signal rather than changing its contrast.
      */
     float sdrWhiteNits = 203.0f;
 
@@ -516,4 +520,3 @@ class WindowSurface final {
 } // namespace graphics::gpu
 
 #endif // CORAL_GRAPHICS_GPU_WINDOWSURFACE_H
-

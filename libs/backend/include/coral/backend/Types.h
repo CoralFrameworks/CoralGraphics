@@ -902,6 +902,15 @@ struct DeviceInfo {  Backend backend = Backend::Null;
   /** The API version the backend was created against, e.g. "OpenGL ES 3.0". */
   const char* apiVersion = "";
 
+  /**
+   * The Windows adapter LUID of the device, when the backend can report it.
+   *
+   * Vulkan fills this from `VkPhysicalDeviceIDProperties`; a cross-API texture share can compare it
+   * with the D3D11 adapter LUID instead of assuming both APIs selected the same adapter.
+   */
+  uint64_t adapterLuid = 0;
+  bool adapterLuidValid = false;
+
   /** True when the backend compiles shaders from SPIR-V at runtime. */
   bool acceptsSpirv = false;
 
@@ -958,4 +967,3 @@ enum class NativeWindowSystem : uint8_t {
 } // namespace backend
 
 #endif // CORAL_BACKEND_TYPES_H
-

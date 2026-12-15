@@ -72,6 +72,7 @@ namespace backend::vulkan {
   X(vkEnumeratePhysicalDevices)                 \
   X(vkEnumerateDeviceExtensionProperties)       \
   X(vkGetPhysicalDeviceProperties)              \
+  X(vkGetPhysicalDeviceProperties2)             \
   X(vkGetPhysicalDeviceFeatures)                \
   X(vkGetPhysicalDeviceFeatures2)               \
   X(vkGetPhysicalDeviceQueueFamilyProperties)   \
@@ -266,4 +267,3 @@ struct VulkanApi {
 } // namespace backend::vulkan
 
 #endif // CORAL_BACKEND_VULKAN_ENTRY_POINTS_H
-

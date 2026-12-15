@@ -227,6 +227,8 @@ struct Capabilities {
 
   /** The surface's swapchain offers an HDR10 (PQ) colour space. Same sourcing as `displayP3Swapchain`. */
   bool hdr10Swapchain = false;
+  /** The surface's swapchain offers an HDR10 (HLG) colour space. Same sourcing as `displayP3Swapchain`. */
+  bool hdr10HlgSwapchain = false;
 
   /** The API version string this capability set was gathered against. */
   const char* apiVersion = "";

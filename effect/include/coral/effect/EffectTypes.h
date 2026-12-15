@@ -192,8 +192,8 @@ enum class EffectColorSpace : uint8_t {
    */
   BT2020PQ,
   /**
-   * HLG: BT.2020 primaries, HLG transfer. The Windows swapchain has no HLG surface; its output
-   * presents an HLG target through the HDR10 PQ container.
+   * HLG: BT.2020 primaries, HLG transfer. A surface that grants a native HLG swapchain presents it
+   * directly; Windows surfaces that do not offer one use the HDR10 PQ container instead.
    */
   BT2020HLG,
   /** BT.2020 primaries with an SDR transfer; a source hint for SDR display conversion. */

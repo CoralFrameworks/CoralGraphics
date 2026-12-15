@@ -268,7 +268,7 @@ struct PresentUniforms {
   float row0[4];
   float row1[4];
   float row2[4];
-  /** `x` mode (0 PQ, 1 extended linear, 2 gamma), `y` source-encoded, `z` SDR white nits. */
+  /** `x` mode (0 PQ, 1 extended linear, 2 gamma, 3 HLG), `y` source-encoded, `z` SDR white nits. */
   float parameters[4];
   /** Destination rectangle of the HDR background in normalized top-left coordinates. */
   float backgroundRect[4];
@@ -289,6 +289,26 @@ constexpr float kRec709ToBt2020[3][3] = {
   { 0.627404f, 0.329282f, 0.043314f },
   { 0.069097f, 0.919540f, 0.011363f },
   { 0.016392f, 0.088013f, 0.895595f },
+};
+
+/** The Display P3 primaries' linear conversion to Rec.709, row by row. */
+constexpr float kP3ToRec709[3][3] = {
+  { 1.224748f, -0.224932f, 0.000000f },
+  { -0.042056f, 1.042049f, 0.000000f },
+  { -0.019637f, -0.078633f, 1.098259f },
+};
+
+/** The Display P3 primaries' linear conversion to BT.2020, row by row. */
+constexpr float kP3ToBt2020[3][3] = {
+  { 0.753713f, 0.198599f, 0.047570f },
+  { 0.045731f, 0.941770f, 0.012480f },
+  { -0.001212f, 0.017603f, 0.983595f },
+};
+
+constexpr float kIdentityPrimaries[3][3] = {
+  { 1.000000f, 0.000000f, 0.000000f },
+  { 0.000000f, 1.000000f, 0.000000f },
+  { 0.000000f, 0.000000f, 1.000000f },
 };
 
 /** `composite.frag`'s `CompositeUniforms`. */
@@ -7643,35 +7663,37 @@ backend::Result GpuRenderer::present(const RenderTarget& source, RenderTarget& t
   PresentUniforms uniforms {};
   const bool extended = parameters.outputColorSpace == backend::SwapchainColorSpace::ExtendedLinearP3;
   const bool pq = parameters.outputColorSpace == backend::SwapchainColorSpace::Hdr10Pq;
+  const bool hlg = parameters.outputColorSpace == backend::SwapchainColorSpace::Hdr10Hlg;
+  const bool hdr = pq || hlg;
   const bool displayP3 = parameters.outputColorSpace == backend::SwapchainColorSpace::DisplayP3;
+  const bool srgb = parameters.outputColorSpace == backend::SwapchainColorSpace::Srgb;
+  // A non-linear source is the canvas's sRGB-encoded Rec.709 target. A linear source is the
+  // intermediate the first pass writes in Display P3. The second pass therefore converts P3 to
+  // the destination primaries for PQ/HLG (BT.2020) and, for completeness, for sRGB (Rec.709),
+  // while the P3 destinations need no primaries conversion.
+  const float (*matrix)[3] = kIdentityPrimaries;
   if (!parameters.sourceIsLinear) {
-    // The source is the canvas's sRGB-encoded Rec.709 target. A linear P3 intermediate keeps the wide
-    // gamut through the float target; the PQ path needs BT.2020 instead because a PQ signal is defined
-    // over those primaries.
-    const float (*matrix)[3] = pq ? kRec709ToBt2020 : kRec709ToP3;
-    // The rows are written explicitly rather than through a pointer cast: the struct is three
-    // vec4s and a loop over a float(*)[3] would stop one element short of each row's padding.
-    uniforms.row0[0] = matrix[0][0];
-    uniforms.row0[1] = matrix[0][1];
-    uniforms.row0[2] = matrix[0][2];
-    uniforms.row0[3] = 0.0f;
-    uniforms.row1[0] = matrix[1][0];
-    uniforms.row1[1] = matrix[1][1];
-    uniforms.row1[2] = matrix[1][2];
-    uniforms.row1[3] = 0.0f;
-    uniforms.row2[0] = matrix[2][0];
-    uniforms.row2[1] = matrix[2][1];
-    uniforms.row2[2] = matrix[2][2];
-    uniforms.row2[3] = 0.0f;
+    matrix = hdr ? kRec709ToBt2020 : (srgb ? kIdentityPrimaries : kRec709ToP3);
     uniforms.parameters[1] = 1.0f;
   } else {
-    // The intermediate is already linear Display P3; only the encoding changes.
-    uniforms.row0[0] = 1.0f;
-    uniforms.row1[1] = 1.0f;
-    uniforms.row2[2] = 1.0f;
+    matrix = hdr ? kP3ToBt2020 : (srgb ? kP3ToRec709 : kIdentityPrimaries);
     uniforms.parameters[1] = 0.0f;
   }
-  uniforms.parameters[0] = pq ? 0.0f : (extended ? 1.0f : 2.0f);
+  // The rows are written explicitly rather than through a pointer cast: the struct is three
+  // vec4s and a loop over a float(*)[3] would stop one element short of each row's padding.
+  uniforms.row0[0] = matrix[0][0];
+  uniforms.row0[1] = matrix[0][1];
+  uniforms.row0[2] = matrix[0][2];
+  uniforms.row0[3] = 0.0f;
+  uniforms.row1[0] = matrix[1][0];
+  uniforms.row1[1] = matrix[1][1];
+  uniforms.row1[2] = matrix[1][2];
+  uniforms.row1[3] = 0.0f;
+  uniforms.row2[0] = matrix[2][0];
+  uniforms.row2[1] = matrix[2][1];
+  uniforms.row2[2] = matrix[2][2];
+  uniforms.row2[3] = 0.0f;
+  uniforms.parameters[0] = pq ? 0.0f : (hlg ? 3.0f : (extended ? 1.0f : 2.0f));
   uniforms.parameters[2] = parameters.sdrWhiteNits > 0.0f ? parameters.sdrWhiteNits : 203.0f;
   uniforms.parameters[3] = displayP3 ? 1.0f : 0.0f;
 
@@ -8133,7 +8155,3 @@ bool GpuRenderer::uploadChangedFieldBoxes(const Frame& frame, const uint32_t atl
 }
 
 } // namespace graphics::gpu
-
-
-
-
