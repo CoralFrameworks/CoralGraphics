@@ -57,6 +57,7 @@ struct WindowsD3D11InputNode::State {
     uint32_t width = 0;
     uint32_t height = 0;
     EffectPixelFormat format = EffectPixelFormat::RGBA8;
+    uint32_t subresource = 0;
     RenderTime timestamp;
     uint32_t version = 0;
     std::shared_ptr<void> lifetime;
@@ -95,6 +96,7 @@ struct WindowsD3D11InputNode::State {
   bool lastP010 = false;
   bool lastFullRange = false;
   bool lastBt709 = false;
+  uint32_t lastSubresource = 0;
   bool lastBt2020 = false;
   bool lastHdr = false;
   EffectHdrTransfer lastHdrTransfer = EffectHdrTransfer::PQ;
@@ -150,6 +152,7 @@ public:
     uint32_t height = 0;
     EffectPixelFormat format = EffectPixelFormat::RGBA8;
     uint32_t version = 0;
+    uint32_t subresource = 0;
     RenderTime timestamp;
     bool hasTimestamp = false;
     std::shared_ptr<void> lifetime;
@@ -177,6 +180,7 @@ public:
         width = queued.width;
         height = queued.height;
         format = queued.format;
+        subresource = queued.subresource;
         version = queued.version;
         timestamp = queued.timestamp;
         hasTimestamp = true;
@@ -195,6 +199,7 @@ public:
         width = mState->width;
         height = mState->height;
         format = mState->format;
+        subresource = mState->lastSubresource;
         version = mState->version;
         timestamp = mState->timestamp;
         hasTimestamp = mState->hasTimestamp;
@@ -258,6 +263,7 @@ public:
       mState->height = height;
       mState->format = format;
       mState->version = version;
+      mState->lastSubresource = subresource;
       mState->timestamp = timestamp;
       mState->hasTimestamp = hasTimestamp;
       mState->lastP010 = p010;
@@ -274,7 +280,7 @@ public:
 
     if (mImportedYuvFormat != backend::YuvFormat::Undefined) {
       const RenderTime effectiveTimestamp = hasTimestamp ? timestamp : context.timestamp;
-      if (!runYuvCompute(width, height, error)) return false;
+      if (!runYuvCompute(width, height, subresource, error)) return false;
       // Full-range camera HLG carries more highlight energy than a limited-range phone file; the
       // same ACES exposure darkens/desaturates it too far otherwise.
       const float frameExposure = exposure;
@@ -650,18 +656,18 @@ private:
     }
     if (mYuvShader == nullptr) {
       static constexpr char kShader[] = R"(
-Texture2D<float> Luma : register(t0);
-Texture2D<float2> Chroma : register(t1);
+Texture2DArray<float> Luma : register(t0);
+Texture2DArray<float2> Chroma : register(t1);
 RWTexture2D<float> OutLuma : register(u0);
 RWTexture2D<float2> OutChroma : register(u1);
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  uint lumaWidth, lumaHeight;
-  Luma.GetDimensions(lumaWidth, lumaHeight);
+  uint lumaWidth, lumaHeight, lumaLayers;
+  Luma.GetDimensions(lumaWidth, lumaHeight, lumaLayers);
   if (id.x >= lumaWidth || id.y >= lumaHeight) return;
-  OutLuma[id.xy] = Luma.Load(int3(id.xy, 0));
+  OutLuma[id.xy] = Luma.Load(int4(id.xy, 0, 0));
   if ((id.x & 1u) == 0u && (id.y & 1u) == 0u) {
-    OutChroma[id.xy / 2u] = Chroma.Load(int3(id.xy / 2u, 0));
+    OutChroma[id.xy / 2u] = Chroma.Load(int4(id.xy / 2u, 0, 0));
   }
 }
 )";
@@ -699,6 +705,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     mYuvChromaUav.Reset();
     mSourceYView.Reset();
     mSourceUVView.Reset();
+    mSourceSubresource = 0;
 
     D3D11_TEXTURE2D_DESC lumaDescription{};
     lumaDescription.Width = width;
@@ -751,14 +758,21 @@ void main(uint3 id : SV_DispatchThreadID) {
     return true;
   }
 
-  bool runYuvCompute(const uint32_t width, const uint32_t height, std::string& error) {
+  bool runYuvCompute(const uint32_t width, const uint32_t height, const uint32_t subresource,
+      std::string& error) {
     if (!ensureYuvGpuResources(width, height, error)) return false;
-    if (mSourceYView == nullptr || mSourceUVView == nullptr) {
+    if (mSourceYView == nullptr || mSourceUVView == nullptr ||
+        mSourceSubresource != subresource) {
       const bool p010 = mImportedYuvFormat == backend::YuvFormat::P010;
+      mSourceYView.Reset();
+      mSourceUVView.Reset();
       D3D11_SHADER_RESOURCE_VIEW_DESC lumaView{};
       lumaView.Format = p010 ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R8_UNORM;
-      lumaView.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-      lumaView.Texture2D.MipLevels = 1;
+      lumaView.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+      lumaView.Texture2DArray.MostDetailedMip = 0;
+      lumaView.Texture2DArray.MipLevels = 1;
+      lumaView.Texture2DArray.FirstArraySlice = subresource;
+      lumaView.Texture2DArray.ArraySize = 1;
       if (FAILED(mD3DDevice->CreateShaderResourceView(mSource.Get(), &lumaView, &mSourceYView)) ||
           mSourceYView == nullptr) {
         error = "the P010 luma plane view could not be created";
@@ -771,6 +785,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         error = "the P010 chroma plane view could not be created";
         return false;
       }
+      mSourceSubresource = subresource;
     }
 
     ComPtr<IDXGIKeyedMutex> sourceMutex;
@@ -876,6 +891,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   ComPtr<ID3D11UnorderedAccessView> mYuvChromaUav;
   ComPtr<ID3D11ShaderResourceView> mSourceYView;
   ComPtr<ID3D11ShaderResourceView> mSourceUVView;
+  uint32_t mSourceSubresource = 0;
   std::unordered_map<ID3D11Texture2D*, CachedImport> mImports;
   std::shared_ptr<void> mFrameLifetime;
   /** Producer tokens held until the submission that sampled their texture completes. */
@@ -946,7 +962,8 @@ EffectResult WindowsD3D11InputNode::submit(const PixelBufferView& view) {
     return EffectResult::Busy;
   }
   return enqueue(static_cast<ID3D11Texture2D*>(view.nativeHandle), view.width, view.height, view.format,
-          view.timestamp, view.lifetime, view.p010, view.fullRange, view.bt709, view.bt2020, view.hdr,
+          view.nativeSubresource, view.timestamp, view.lifetime, view.p010, view.fullRange, view.bt709,
+          view.bt2020, view.hdr,
           view.hdrTransfer, view.hdrMaxContentLightLevel, view.hdrMaxFrameAverageLightLevel);
 }
 
@@ -954,15 +971,15 @@ EffectResult WindowsD3D11InputNode::submit(ID3D11Texture2D* const texture, const
                                            const uint32_t height, const EffectPixelFormat format,
                                            const RenderTime timestamp,
                                            std::shared_ptr<void> lifetime) {
-  return enqueue(texture, width, height, format, timestamp, std::move(lifetime), false, false, true, false,
-          false, EffectHdrTransfer::PQ, 0, 0);
+  return enqueue(texture, width, height, format, 0, timestamp, std::move(lifetime), false, false, true,
+          false, false, EffectHdrTransfer::PQ, 0, 0);
 }
 
 EffectResult WindowsD3D11InputNode::enqueue(ID3D11Texture2D* const texture, const uint32_t width,
-        const uint32_t height, const EffectPixelFormat format, const RenderTime timestamp,
-        std::shared_ptr<void> lifetime, const bool p010, const bool fullRange, const bool bt709,
-        const bool bt2020, const bool hdr, const EffectHdrTransfer hdrTransfer, const uint32_t maxCll,
-        const uint32_t maxFall) {
+        const uint32_t height, const EffectPixelFormat format, const uint32_t subresource,
+        const RenderTime timestamp, std::shared_ptr<void> lifetime, const bool p010,
+        const bool fullRange, const bool bt709, const bool bt2020, const bool hdr,
+        const EffectHdrTransfer hdrTransfer, const uint32_t maxCll, const uint32_t maxFall) {
   if (texture == nullptr || width == 0 || height == 0) return EffectResult::InvalidArgument;
   if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::BGRA8 &&
       format != EffectPixelFormat::YUV420) {
@@ -979,6 +996,7 @@ EffectResult WindowsD3D11InputNode::enqueue(ID3D11Texture2D* const texture, cons
   queued.width = width;
   queued.height = height;
   queued.format = format;
+  queued.subresource = subresource;
   queued.timestamp = timestamp;
   queued.version = ++mState->version;
   queued.lifetime = std::move(lifetime);
