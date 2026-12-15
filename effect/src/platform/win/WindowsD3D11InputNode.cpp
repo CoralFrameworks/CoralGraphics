@@ -274,7 +274,7 @@ public:
       const float frameExposure = exposure;
       if (!context.core->convertYuvNv12Textures(context.commands, mYuvLuma, mYuvChroma,
               backend::TextureViewHandle::invalid(), backend::TextureViewHandle::invalid(), width, height,
-              !(bt2020 || hdr || p010), fullRange, p010, hdr, hdrTransfer, EffectPixelFormat::RGBA8,
+              !(bt2020 || hdr || p010), bt2020, fullRange, p010, hdr, hdrTransfer, EffectPixelFormat::RGBA8,
               toneMapMode, frameExposure, paperWhiteNits, maxCll, maxFall, mConverted, error)) {
         return false;
       }
@@ -748,8 +748,9 @@ void main(uint3 id : SV_DispatchThreadID) {
   bool runYuvCompute(const uint32_t width, const uint32_t height, std::string& error) {
     if (!ensureYuvGpuResources(width, height, error)) return false;
     if (mSourceYView == nullptr || mSourceUVView == nullptr) {
+      const bool p010 = mImportedYuvFormat == backend::YuvFormat::P010;
       D3D11_SHADER_RESOURCE_VIEW_DESC lumaView{};
-      lumaView.Format = DXGI_FORMAT_R16_UNORM;
+      lumaView.Format = p010 ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R8_UNORM;
       lumaView.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
       lumaView.Texture2D.MipLevels = 1;
       if (FAILED(mD3DDevice->CreateShaderResourceView(mSource.Get(), &lumaView, &mSourceYView)) ||
@@ -758,7 +759,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         return false;
       }
       D3D11_SHADER_RESOURCE_VIEW_DESC chromaView = lumaView;
-      chromaView.Format = DXGI_FORMAT_R16G16_UNORM;
+      chromaView.Format = p010 ? DXGI_FORMAT_R16G16_UNORM : DXGI_FORMAT_R8G8_UNORM;
       if (FAILED(mD3DDevice->CreateShaderResourceView(mSource.Get(), &chromaView, &mSourceUVView)) ||
           mSourceUVView == nullptr) {
         error = "the P010 chroma plane view could not be created";

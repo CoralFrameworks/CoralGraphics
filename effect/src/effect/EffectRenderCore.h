@@ -902,7 +902,7 @@ public:
    */
   bool convertYuvNv12Textures(backend::CommandBuffer* commands, backend::TextureHandle y,
                               backend::TextureHandle uv, uint32_t width, uint32_t height, bool bt709,
-                              bool fullRange, bool p010, bool hdr,
+                              bool bt2020, bool fullRange, bool p010, bool hdr,
                               EffectHdrTransfer hdrTransfer, uint32_t maxCll, uint32_t maxFall,
                               FrameLease& out, std::string& error);
 
@@ -918,7 +918,7 @@ public:
   bool convertYuvNv12Textures(backend::CommandBuffer* commands, backend::TextureHandle y,
                               backend::TextureHandle uv, backend::TextureViewHandle yView,
                               backend::TextureViewHandle uvView, uint32_t width, uint32_t height, bool bt709,
-                              bool fullRange, bool p010, bool hdr, EffectHdrTransfer hdrTransfer,
+                              bool bt2020, bool fullRange, bool p010, bool hdr, EffectHdrTransfer hdrTransfer,
                               EffectPixelFormat targetFormat, EffectToneMapMode toneMapMode, float exposure,
                               float paperWhiteNits, uint32_t maxCll, uint32_t maxFall, FrameLease& out,
                               std::string& error);
@@ -1059,6 +1059,7 @@ private:
   RenderProgram* mYuvProgram = nullptr;
   RenderProgram* mNv12Program = nullptr;
   bool mNv12Bt709 = false;
+  bool mNv12Bt2020 = false;
   bool mNv12FullRange = false;
   bool mNv12P010 = false;
   bool mNv12Hdr = false;

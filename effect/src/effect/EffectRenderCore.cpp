@@ -1215,20 +1215,22 @@ bool RenderCore::topDownTargets() const noexcept {
 
 bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
         const backend::TextureHandle y, const backend::TextureHandle uv, const uint32_t width,
-        const uint32_t height, const bool bt709, const bool fullRange, const bool p010,
+        const uint32_t height, const bool bt709, const bool bt2020, const bool fullRange, const bool p010,
         const bool hdr, const EffectHdrTransfer hdrTransfer, const uint32_t maxCll,
         const uint32_t maxFall, FrameLease& out, std::string& error) {
   // The Metal IOSurface import gives each plane its own texture, so the texture's own view is the plane
   // view. The default is the historical SDR conversion; an HDR caller uses the overload below.
   return convertYuvNv12Textures(commands, y, uv, backend::TextureViewHandle::invalid(),
-          backend::TextureViewHandle::invalid(), width, height, bt709, fullRange, p010, hdr, hdrTransfer,
+          backend::TextureViewHandle::invalid(), width, height, bt709, bt2020, fullRange, p010, hdr,
+          hdrTransfer,
           EffectPixelFormat::RGBA8, EffectToneMapMode::Auto, 1.0f, 0.0f, maxCll, maxFall, out, error);
 }
 
 bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
         const backend::TextureHandle y, const backend::TextureHandle uv, const backend::TextureViewHandle yView,
         const backend::TextureViewHandle uvView, const uint32_t width, const uint32_t height, const bool bt709,
-        const bool fullRange, const bool p010, const bool hdr, const EffectHdrTransfer hdrTransfer,
+        const bool bt2020, const bool fullRange, const bool p010, const bool hdr,
+        const EffectHdrTransfer hdrTransfer,
         const EffectPixelFormat targetFormat, const EffectToneMapMode toneMapMode, const float exposure,
         const float paperWhiteNits, const uint32_t maxCll, const uint32_t maxFall, FrameLease& out,
         std::string& error) {
@@ -1238,7 +1240,8 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
   }
   const EffectToneMapMode resolvedMode = resolveToneMapMode(toneMapMode, hdrTransfer);
   const float resolvedPaper = paperWhiteNits > 0.0f ? paperWhiteNits : defaultPaperWhiteNits(hdrTransfer);
-  if (mNv12Program == nullptr || mNv12Bt709 != bt709 || mNv12FullRange != fullRange ||
+  if (mNv12Program == nullptr || mNv12Bt709 != bt709 || mNv12Bt2020 != bt2020 ||
+      mNv12FullRange != fullRange ||
       mNv12P010 != p010 || mNv12Hdr != hdr || mNv12HdrTransfer != hdrTransfer ||
       mNv12Target != targetFormat || mNv12ToneMap != resolvedMode || mNv12Exposure != exposure ||
       mNv12PaperWhite != resolvedPaper || mNv12MaxCll != maxCll || mNv12MaxFall != maxFall) {
@@ -1262,12 +1265,43 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
       const std::string luma = std::string("      float yy = (texture(uInput0, uv).r * 255.0 - ") +
               (fullRange ? "0.0" : "16.0") + ") * " + (fullRange ? "1.0" : "1.164") + ";\n";
       const std::string chroma =
-              "      vec2 cc = texture(uInput1, uv).rg * 255.0 - 128.0;\n";
-      const std::string matrix = std::string("      vec3 rgb = vec3(yy + ") +
-              (bt709 ? "1.793" : "1.596") + " * cc.y, yy " +
-              (bt709 ? "- 0.213" : "- 0.391") + " * cc.x " +
-              (bt709 ? "- 0.533" : "- 0.813") + " * cc.y, yy + " +
-              (bt709 ? "2.112" : "2.018") + " * cc.x) / 255.0;\n";
+              "      vec2 chroma = texture(uInput1, uv).rg * 255.0 - 128.0;\n";
+      std::string rV = "1.596";
+      std::string gU = "0.391";
+      std::string gV = "0.813";
+      std::string bU = "2.018";
+      if (bt2020) {
+        if (hdr) {
+          if (fullRange) {
+            rV = "1.4746";
+            gU = "0.16455";
+            gV = "0.57135";
+            bU = "1.8814";
+          } else {
+            rV = "1.6785";
+            gU = "0.1873";
+            gV = "0.6504";
+            bU = "2.1420";
+          }
+        } else if (fullRange) {
+          rV = "1.46875";
+          gU = "0.171875";
+          gV = "0.578125";
+          bU = "1.875";
+        } else {
+          rV = "1.671875";
+          gU = "0.1875";
+          gV = "0.65625";
+          bU = "2.0";
+        }
+      } else if (bt709) {
+        rV = "1.793";
+        gU = "0.213";
+        gV = "0.533";
+        bU = "2.112";
+      }
+      const std::string matrix = "      vec3 rgb = vec3(yy + " + rV + " * chroma.y, yy - " + gU +
+              " * chroma.x - " + gV + " * chroma.y, yy + " + bU + " * chroma.x) / 255.0;\n";
       body = luma + chroma + matrix;
     }
     if (hdr) {
@@ -1300,6 +1334,7 @@ bool RenderCore::convertYuvNv12Textures(backend::CommandBuffer* const commands,
       return false;
     }
     mNv12Bt709 = bt709;
+    mNv12Bt2020 = bt2020;
     mNv12FullRange = fullRange;
     mNv12P010 = p010;
     mNv12Hdr = hdr;
