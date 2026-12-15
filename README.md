@@ -201,6 +201,12 @@ The Metal backend configures the `CAMetalLayer` for each space (`CGColorSpace` p
 `wantsExtendedDynamicRangeContent`, and an RGBA16Float drawable for EDR); Vulkan negotiates the corresponding surface
 pairs; OpenGL grants `Srgb` and reports the fallback.
 
+The effect engine's `WindowsSwapChainOutputNode` has a smaller SDR-only path of its own:
+`EffectOutputConfig::sourceColorSpace = BT2020SDR` with `colorSpace = DisplayP3` requests a Display P3
+swapchain and converts the graph's BT.2020 SDR primaries to the granted Display P3 or sRGB space in
+the present pass; `EffectColorConversion.h` supplies the linear-light primary matrices. HDR10 PQ/HLG
+display is not supported by that node.
+
 ### Display timing and threads
 
 On Apple platforms the display tick is `CADisplayLink` (`FrameClockApple.mm`), on its own run-loop thread, and
