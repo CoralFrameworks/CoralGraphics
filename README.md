@@ -208,7 +208,9 @@ the present pass; `EffectColorConversion.h` supplies the linear-light primary ma
 graph the node can request an HDR10 PQ 10-bit swapchain and encode at the SDR white level (an
 SDR-in-HDR container). It also accepts RGBA16F with `sourceColorSpace = Linear`: a true linear HDR
 graph is encoded directly to PQ when the swapchain grants Hdr10Pq, and tone-mapped to sRGB when only
-an SDR swapchain is available. HLG is not supported. On the input side,
+an SDR swapchain is available. The HLG target reuses the HDR10 PQ container; a native HLG swapchain is
+not supported. `EffectOutputConfig::hdrMetadata` carries static HDR10 metadata (content light levels)
+for the PQ swapchain. On the input side,
 `WindowsD3D11InputNode::setGpuOutputFormat(RGBA16F)` keeps a P010/NV12 HDR surface as linear HDR for a
 later pass instead of tone-mapping it to SDR RGBA8.
 
