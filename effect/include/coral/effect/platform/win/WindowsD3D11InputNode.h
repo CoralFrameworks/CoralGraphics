@@ -92,8 +92,9 @@ public:
    * The unified effect input entry point for a D3D11 texture view.
    *
    * A `YUV420` view is the HDR path: its `p010`, `bt2020`, `hdr`, `hdrTransfer` and HDR10 metadata fields
-   * drive the import and tone mapping, and the graph receives the converted SDR RGBA8 frame. The
-   * non-YUV overloads keep the historical RGBA/BGRA behaviour.
+   * drive the import and tone mapping, and the graph receives the converted frame (SDR RGBA8 by
+   * default; setGpuOutputFormat(RGBA16F) keeps linear HDR for a later pass). The non-YUV overloads
+   * keep the historical RGBA/BGRA behaviour.
    */
   EffectResult submit(const PixelBufferView& view) override;
 
@@ -115,6 +116,14 @@ public:
    * PBR-neutral compressor for PQ and GT7 for HLG. The controls have no effect on an SDR frame.
    */
   void setHdrToneMap(EffectToneMapMode mode, float exposure, float paperWhiteNits);
+
+  /**
+   * GPU output format of the bi-planar YUV conversion: RGBA8 (the SDR default) or RGBA16F.
+   *
+   * With RGBA16F an HDR P010/NV12 surface is delivered as linear light normalized to 10000 nits
+   * instead of the tone-mapped SDR RGBA8 result. The setting does not convert RGBA/BGRA textures.
+   */
+  void setGpuOutputFormat(EffectPixelFormat format);
 
   bool hasFrame() const noexcept override;
   bool repeatLastFrame() const noexcept override;

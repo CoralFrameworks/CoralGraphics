@@ -102,6 +102,7 @@ struct WindowsD3D11InputNode::State {
   EffectHdrTransfer lastHdrTransfer = EffectHdrTransfer::PQ;
   uint32_t lastMaxCll = 0;
   uint32_t lastMaxFall = 0;
+  EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
   std::deque<QueuedTexture> queue;
   uint32_t capacity = 4;
   EffectBackpressureMode backpressure = EffectBackpressureMode::DropOldest;
@@ -165,6 +166,7 @@ public:
     EffectHdrTransfer hdrTransfer = EffectHdrTransfer::PQ;
     uint32_t maxCll = 0;
     uint32_t maxFall = 0;
+    EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
     EffectToneMapMode toneMapMode = EffectToneMapMode::Auto;
     float exposure = 1.0f;
     float paperWhiteNits = 0.0f;
@@ -173,6 +175,7 @@ public:
       toneMapMode = mState->toneMapMode;
       exposure = mState->exposure;
       paperWhiteNits = mState->paperWhiteNits;
+      gpuOutputFormat = mState->gpuOutputFormat;
       if (!mState->queue.empty()) {
         WindowsD3D11InputNode::State::QueuedTexture queued = std::move(mState->queue.front());
         mState->queue.pop_front();
@@ -286,14 +289,15 @@ public:
       const float frameExposure = exposure;
       if (!context.core->convertYuvNv12Textures(context.commands, mYuvLuma, mYuvChroma,
               backend::TextureViewHandle::invalid(), backend::TextureViewHandle::invalid(), width, height,
-              bt709, bt2020, fullRange, p010, hdr, hdrTransfer, EffectPixelFormat::RGBA8,
+              bt709, bt2020, fullRange, p010, hdr, hdrTransfer, gpuOutputFormat,
               toneMapMode, frameExposure, paperWhiteNits, maxCll, maxFall, mConverted, error)) {
         return false;
       }
       view = mConverted.view();
+      view.format = gpuOutputFormat;
       view.timestamp = effectiveTimestamp;
       metadata = detail::FrameAccess::make(detail::allocateFrameId(context), width, height,
-              EffectPixelFormat::RGBA8, EffectColorSpace::SRGB, effectiveTimestamp);
+              gpuOutputFormat, EffectColorSpace::SRGB, effectiveTimestamp);
       return true;
     }
 
@@ -1036,6 +1040,14 @@ void WindowsD3D11InputNode::setHdrToneMap(const EffectToneMapMode mode, const fl
   mState->toneMapMode = mode;
   mState->exposure = exposure;
   mState->paperWhiteNits = paperWhiteNits;
+}
+
+void WindowsD3D11InputNode::setGpuOutputFormat(const EffectPixelFormat format) {
+  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::RGBA16F) {
+    return;
+  }
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  mState->gpuOutputFormat = format;
 }
 
 bool WindowsD3D11InputNode::hasFrame() const noexcept { return true; }
