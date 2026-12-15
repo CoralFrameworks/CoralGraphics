@@ -212,7 +212,10 @@ an SDR swapchain is available. The HLG target reuses the HDR10 PQ container; a n
 not supported. `EffectOutputConfig::hdrMetadata` carries static HDR10 metadata (content light levels)
 for the PQ swapchain. On the input side,
 `WindowsD3D11InputNode::setGpuOutputFormat(RGBA16F)` keeps a P010/NV12 HDR surface as linear HDR for a
-later pass instead of tone-mapping it to SDR RGBA8.
+later pass instead of tone-mapping it to SDR RGBA8. `ImageInputNode` now preserves the image's format
+and colour space, and the effect image upload supports RGBA16F, so a linear RGBA16F background can feed
+a linear HDR graph; CoralCompose uses that to map an SDR instruction background to BT.2020 linear at
+the 203-nit SDR white level.
 
 ### Display timing and threads
 
