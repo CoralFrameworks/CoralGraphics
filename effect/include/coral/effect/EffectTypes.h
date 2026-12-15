@@ -186,9 +186,15 @@ enum class EffectColorSpace : uint8_t {
   Linear,
   /** Wide gamut SDR. */
   DisplayP3,
-  /** HDR10: BT.2020 primaries, PQ transfer. */
+  /**
+   * HDR10: BT.2020 primaries, PQ transfer. The Windows swapchain output can present an SDR graph in
+   * an HDR10 PQ container at the SDR white level; this does not imply a true HDR working graph.
+   */
   BT2020PQ,
-  /** HLG: BT.2020 primaries, HLG transfer. */
+  /**
+   * HLG: BT.2020 primaries, HLG transfer. The Windows swapchain has no HLG surface; its output
+   * presents an HLG target through the HDR10 PQ container.
+   */
   BT2020HLG,
   /** BT.2020 primaries with an SDR transfer; a source hint for SDR display conversion. */
   BT2020SDR,

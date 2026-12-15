@@ -30,10 +30,8 @@
 
 #include <algorithm>
 #include <chrono>
-#include <iomanip>
 #include <iterator>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <utility>
 
@@ -128,44 +126,33 @@ void buildBlitVertices(const EffectScaleMode mode, const uint32_t sourceWidth, c
 }
 
 backend::SwapchainColorSpace requestedSwapchainColorSpace(const EffectOutputConfig& config) {
-  return config.colorSpace == EffectColorSpace::DisplayP3
-           ? backend::SwapchainColorSpace::DisplayP3
-           : backend::SwapchainColorSpace::Srgb;
+  if (config.colorSpace == EffectColorSpace::DisplayP3) {
+    return backend::SwapchainColorSpace::DisplayP3;
+  }
+  if (config.colorSpace == EffectColorSpace::BT2020PQ ||
+      config.colorSpace == EffectColorSpace::BT2020HLG) {
+    return backend::SwapchainColorSpace::Hdr10Pq;
+  }
+  return backend::SwapchainColorSpace::Srgb;
 }
 
 EffectColorSpace grantedEffectColorSpace(const backend::SwapchainColorSpace colorSpace) {
-  return colorSpace == backend::SwapchainColorSpace::DisplayP3 ? EffectColorSpace::DisplayP3
-                                                               : EffectColorSpace::SRGB;
+  if (colorSpace == backend::SwapchainColorSpace::DisplayP3) {
+    return EffectColorSpace::DisplayP3;
+  }
+  if (colorSpace == backend::SwapchainColorSpace::Hdr10Pq) {
+    return EffectColorSpace::BT2020PQ;
+  }
+  return EffectColorSpace::SRGB;
 }
 
 bool needsColorConversion(const EffectOutputConfig& config) {
   if (config.sourceColorSpace == EffectColorSpace::BT2020SDR) {
     return true;
   }
-  return config.colorSpace == EffectColorSpace::DisplayP3 &&
-         config.sourceColorSpace != EffectColorSpace::DisplayP3;
-}
-
-std::string presentFragmentSource(const EffectColorSpace source, const EffectColorSpace target) {
-  const auto conversion = effectColorConversion(source, target);
-  if (!conversion.linear) {
-    return "  return texture(uInput0, uv);";
-  }
-  const auto row = [&conversion](const int index) {
-    std::ostringstream out;
-    out << std::setprecision(9) << "vec3(" << conversion.rows[index][0] << ", "
-        << conversion.rows[index][1] << ", " << conversion.rows[index][2] << ")";
-    return out.str();
-  };
-  return "  vec4 c = texture(uInput0, uv);\n"
-         "  vec3 rgb = c.rgb;\n"
-         "  vec3 linear = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), "
-         "step(vec3(0.04045), rgb));\n"
-         "  vec3 converted = vec3(dot(linear, " + row(0) + "), dot(linear, " + row(1) +
-         "), dot(linear, " + row(2) + "));\n"
-         "  vec3 encoded = mix(converted * 12.92, 1.055 * pow(max(converted, vec3(0.0)), "
-         "vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), converted));\n"
-         "  return vec4(clamp(encoded, 0.0, 1.0), c.a);";
+  return config.colorSpace == EffectColorSpace::DisplayP3 ||
+         config.colorSpace == EffectColorSpace::BT2020PQ ||
+         config.colorSpace == EffectColorSpace::BT2020HLG;
 }
 
 class WindowsSwapChainRuntime final : public detail::OutputRuntime {
@@ -533,6 +520,7 @@ public:
     mSnapshot.reset();
     mFormat = backend::PixelFormat::Undefined;
     mColorSignature = 0;
+    mHdrMetadataSet = false;
     mRequestedSwapchainColorSpace = backend::SwapchainColorSpace::Srgb;
     mDevice = nullptr;
     mOwner = nullptr;
@@ -554,6 +542,7 @@ private:
       mSnapshot.reset();
       mProgram = nullptr;
       mColorSignature = 0;
+      mHdrMetadataSet = false;
     }
     mRequestedSwapchainColorSpace = requested;
 
@@ -587,7 +576,9 @@ private:
     swapchain.surface = mSurface;
     swapchain.width = width;
     swapchain.height = height;
-    swapchain.format = backend::PixelFormat::R8G8B8A8_UNORM;
+    swapchain.format = requested == backend::SwapchainColorSpace::Hdr10Pq
+                         ? backend::PixelFormat::R10G10B10A2_UNORM
+                         : backend::PixelFormat::R8G8B8A8_UNORM;
     swapchain.colorSpace = requested;
     swapchain.presentMode = detail::toBackendPresentMode(mState->config.presentMode);
     swapchain.label = "coral/effect-win-swapchain";
@@ -614,10 +605,15 @@ private:
       mSnapshot.reset();
       mProgram = nullptr;
     }
+    if (info.colorSpace == backend::SwapchainColorSpace::Hdr10Pq && !mHdrMetadataSet) {
+      backend::HdrMetadata metadata;
+      (void)device->setHdrMetadata(mState->swapchain, metadata);
+      mHdrMetadataSet = true;
+    }
     if (mSnapshot == nullptr) {
       auto snapshot = std::make_shared<ProgramSnapshot>();
       snapshot->desc.name = "win/present";
-      snapshot->desc.fragmentSource = presentFragmentSource(sourceColor, targetColor);
+      snapshot->desc.fragmentSource = effectColorConversionFragmentSource(sourceColor, targetColor);
       snapshot->desc.inputCount = 1;
       snapshot->hash = detail::hashProgram(snapshot->desc, snapshot->parameters, snapshot->textureNames);
       mSnapshot = std::move(snapshot);
@@ -680,6 +676,7 @@ private:
   backend::SwapchainTargetHandle mDirectTarget = backend::SwapchainTargetHandle::invalid();
   backend::PixelFormat mFormat = backend::PixelFormat::Undefined;
   uint32_t mColorSignature = 0;
+  bool mHdrMetadataSet = false;
   backend::SwapchainColorSpace mRequestedSwapchainColorSpace = backend::SwapchainColorSpace::Srgb;
   std::shared_ptr<const ProgramSnapshot> mSnapshot;
   RenderProgram* mProgram = nullptr;
