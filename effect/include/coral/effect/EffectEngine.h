@@ -416,6 +416,9 @@ public:
   [[nodiscard]] uint64_t adapterLuid() const noexcept;
 
   [[nodiscard]] bool isRunning() const noexcept;
+
+  /** Whether the calling thread is the engine's render thread. */
+  [[nodiscard]] bool isOnRenderThread() const noexcept;
   [[nodiscard]] bool isPaused() const noexcept;
 
   /**

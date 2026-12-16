@@ -1794,6 +1794,10 @@ bool EffectEngine::isRunning() const noexcept {
   return mImpl->isRunning();
 }
 
+bool EffectEngine::isOnRenderThread() const noexcept {
+  return mImpl != nullptr && mImpl->isOnRenderThread();
+}
+
 bool EffectEngine::isPaused() const noexcept {
   return mImpl->isPaused();
 }

@@ -580,6 +580,11 @@ public:
 
   [[nodiscard]] bool isRunning() const noexcept { return mRunning.load(std::memory_order_acquire); }
   [[nodiscard]] bool isPaused() const noexcept { return mPaused.load(std::memory_order_acquire); }
+  /** Whether the calling thread is the engine's own render thread. */
+  [[nodiscard]] bool isOnRenderThread() const noexcept {
+    const std::lock_guard<std::mutex> lock(mThreadMutex);
+    return mRenderThreadId != std::thread::id{} && mRenderThreadId == std::this_thread::get_id();
+  }
   /** Valid after `start()`; false before the render thread has created a device. */
   [[nodiscard]] bool supportsYuvHardwareBuffer() const noexcept {
     return mSupportsYuvHardwareBuffer.load(std::memory_order_acquire);
