@@ -496,7 +496,7 @@ private:
     mNv12Lifetime = queued.lifetime;
 
     if (!context.core->convertYuvNv12Textures(context.commands, luma, chroma, queued.width,
-            queued.height, queued.bt709, queued.fullRange, queued.p010, queued.hdr,
+            queued.height, queued.bt709, !queued.bt709, queued.fullRange, queued.p010, queued.hdr,
             queued.hdrTransfer, queued.maxCll, queued.maxFall, mConverted, error)) {
       return false;
     }

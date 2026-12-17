@@ -186,10 +186,13 @@ if (APPLE)
   add_library(effect_apple OBJECT
       include/coral/effect/platform/apple/AppleIOSurfaceInputNode.h
       include/coral/effect/platform/apple/AppleIOSurfaceOutputNode.h
+      include/coral/effect/platform/apple/AppleViewOutputNode.h
+      include/coral/effect/platform/apple/AppleLayerOutputNode.h
       src/platform/apple/AppleIOSurfaceGL.h
       src/platform/apple/AppleIOSurfaceGL.mm
       src/platform/apple/AppleIOSurfaceInputNode.mm
       src/platform/apple/AppleIOSurfaceOutputNode.mm
+      src/platform/apple/AppleViewOutputNode.mm
   )
   target_include_directories(effect_apple
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/${PUBLIC_HDR_DIR}>
@@ -200,10 +203,28 @@ if (APPLE)
   )
   find_library(IOSURFACE_FRAMEWORK IOSurface REQUIRED)
   find_library(COREVIDEO_FRAMEWORK CoreVideo REQUIRED)
-  target_link_libraries(effect_apple PUBLIC ${TARGET} $<BUILD_INTERFACE:${IOSURFACE_FRAMEWORK}>)
+  find_library(QUARTZCORE_FRAMEWORK QuartzCore REQUIRED)
+  find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
+  find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
+  target_link_libraries(effect_apple PUBLIC ${TARGET}
+      $<BUILD_INTERFACE:${IOSURFACE_FRAMEWORK}>
+      $<BUILD_INTERFACE:${QUARTZCORE_FRAMEWORK}>
+      $<BUILD_INTERFACE:${COREGRAPHICS_FRAMEWORK}>
+      $<BUILD_INTERFACE:${FOUNDATION_FRAMEWORK}>)
   # Core Video is only reached on iOS (CVOpenGLESTextureCache); linking it on macOS too keeps the target's
   # dependency list one list rather than a per-platform conditional the build would have to keep in sync.
   target_link_libraries(effect_apple PRIVATE $<BUILD_INTERFACE:${COREVIDEO_FRAMEWORK}> minilog)
+  # `AppleViewOutputNode` resolves NSView/UIView targets. AppKit is the macOS framework; UIKit is
+  # already part of an iOS application link, but naming it keeps a standalone object link honest.
+  if (NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
+    target_link_libraries(effect_apple PUBLIC $<BUILD_INTERFACE:${APPKIT_FRAMEWORK}>)
+  else ()
+    find_library(UIKIT_FRAMEWORK UIKit REQUIRED)
+    target_link_libraries(effect_apple PUBLIC $<BUILD_INTERFACE:${UIKIT_FRAMEWORK}>)
+  endif ()
+  set_source_files_properties(src/platform/apple/AppleViewOutputNode.mm
+      PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(effect_apple PROPERTIES FOLDER Libs)
 endif ()
 
