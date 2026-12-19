@@ -138,6 +138,10 @@ public:
    */
   [[nodiscard]] bool isZeroCopy() const noexcept;
 
+  /** Sets whether a converted NV12/P010 frame is RGBA8 (SDR) or RGBA16F (a linear HDR graph). */
+  void setGpuOutputFormat(EffectPixelFormat format);
+  [[nodiscard]] EffectPixelFormat gpuOutputFormat() const noexcept;
+
   /** Implementation detail; opaque to a client. */
   struct State;
 

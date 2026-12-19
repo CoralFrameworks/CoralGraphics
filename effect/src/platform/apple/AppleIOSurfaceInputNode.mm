@@ -75,6 +75,7 @@ struct AppleIOSurfaceInputNode::State {
   uint32_t width = 0;
   uint32_t height = 0;
   EffectPixelFormat format = EffectPixelFormat::BGRA8;
+  EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
   bool repeat = true;
   bool bt709 = true;
   bool fullRange = false;
@@ -170,6 +171,7 @@ public:
     pollRetired();
 
     AppleIOSurfaceInputNode::State::Queued queued;
+    EffectPixelFormat gpuOutputFormat = EffectPixelFormat::RGBA8;
     bool fromQueue = false;
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
@@ -189,6 +191,7 @@ public:
         queued.hasTimestamp = mState->hasTimestamp;
         if (queued.surface != nullptr) CFRetain(queued.surface);
       }
+      gpuOutputFormat = mState->gpuOutputFormat;
     }
     // The queue entry owns a reference; the frame holds it until the import below has retained the surface on
     // its own (a Metal texture keeps the surface alive, the GL bridge keeps a CF reference).
@@ -235,7 +238,8 @@ public:
     const backend::Backend deviceBackend = mDevice->getInfo().backend;
     if (deviceBackend == backend::Backend::Metal) {
       if (queued.format == EffectPixelFormat::YUV420) {
-        if (!produceMetalNv12(context, queued, effectiveTimestamp, view, metadata, error)) return false;
+        if (!produceMetalNv12(context, queued, effectiveTimestamp, view, metadata, error,
+              gpuOutputFormat)) return false;
       } else if (!produceMetal(context, queued, effectiveTimestamp, view, metadata, error)) {
         return false;
       }
@@ -431,7 +435,7 @@ private:
   bool produceMetalNv12(detail::FrameContext& context,
                         const AppleIOSurfaceInputNode::State::Queued& queued,
                         const RenderTime timestamp, detail::FrameView& view, EffectFrame& metadata,
-                        std::string& error) {
+                        std::string& error, const EffectPixelFormat gpuOutputFormat) {
     if (!mDevice->supportsNativeTextureImport(backend::NativeTextureKind::IOSurface)) {
       error = "this Metal device cannot import an IOSurface";
       return false;
@@ -495,9 +499,11 @@ private:
     mNv12Textures[1] = chroma;
     mNv12Lifetime = queued.lifetime;
 
-    if (!context.core->convertYuvNv12Textures(context.commands, luma, chroma, queued.width,
-            queued.height, queued.bt709, !queued.bt709, queued.fullRange, queued.p010, queued.hdr,
-            queued.hdrTransfer, queued.maxCll, queued.maxFall, mConverted, error)) {
+    if (!context.core->convertYuvNv12Textures(context.commands, luma, chroma,
+            backend::TextureViewHandle::invalid(), backend::TextureViewHandle::invalid(),
+            queued.width, queued.height, queued.bt709, !queued.bt709, queued.fullRange, queued.p010,
+            queued.hdr, queued.hdrTransfer, gpuOutputFormat, EffectToneMapMode::Auto, 1.0f, 0.0f,
+            queued.maxCll, queued.maxFall, mConverted, error)) {
       return false;
     }
     mConvertedVersion = queued.version;
@@ -508,7 +514,7 @@ private:
     view.timestamp = timestamp;
     view.external = false;
     metadata = detail::FrameAccess::make(detail::allocateFrameId(context), queued.width, queued.height,
-            EffectPixelFormat::RGBA8, EffectColorSpace::SRGB, timestamp);
+            gpuOutputFormat, EffectColorSpace::SRGB, timestamp);
     return true;
   }
 
@@ -802,6 +808,17 @@ EffectResult AppleIOSurfaceInputNode::submit(IOSurfaceRef const surface, const u
   const bool fullRange = format == EffectPixelFormat::YUV420 && isFullRangeNv12(surface);
   return submitSurface(surface, width, height, format, timestamp, std::move(lifetime), bt709,
                        fullRange);
+}
+
+void AppleIOSurfaceInputNode::setGpuOutputFormat(const EffectPixelFormat format) {
+  if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::RGBA16F) return;
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  mState->gpuOutputFormat = format;
+}
+
+EffectPixelFormat AppleIOSurfaceInputNode::gpuOutputFormat() const noexcept {
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  return mState->gpuOutputFormat;
 }
 
 EffectResult AppleIOSurfaceInputNode::submit(const PixelBufferView& view) {
