@@ -427,7 +427,9 @@ void MetalDevice::buildCapabilities(const DeviceConfiguration& configuration) {
   // device that only does 2x degrade rather than fail.
   builder.sampleCount(1);
   uint32_t maxSamples = 1;
-  for (const uint32_t count: { 2u, 4u, 8u }) {
+  // TextureFormatCapabilities::sampleCounts has entries 0..7 and its query intentionally rejects
+  // count 8; only probe the counts the capability table can represent.
+  for (const uint32_t count: { 2u, 4u }) {
     if ([mDevice supportsTextureSampleCount:count]) {
       builder.sampleCount(count);
       maxSamples = std::max(maxSamples, count);
@@ -454,7 +456,7 @@ void MetalDevice::buildCapabilities(const DeviceConfiguration& configuration) {
     support.multisampleResolve = support.renderable;
     if (support.renderable) {
       support.sampleCounts[1] = true;
-      for (const uint32_t count: { 2u, 4u, 8u }) {
+      for (const uint32_t count: { 2u, 4u }) {
         if ([mDevice supportsTextureSampleCount:count]) support.sampleCounts[count] = true;
       }
     }
