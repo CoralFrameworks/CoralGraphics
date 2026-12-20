@@ -17,6 +17,7 @@
 #ifndef CORAL_EFFECT_PIXEL_BUFFER_VIEW_H
 #define CORAL_EFFECT_PIXEL_BUFFER_VIEW_H
 
+#include <coral/core/PixelBufferTypes.h>
 #include <coral/effect/CompletionToken.h>
 #include <coral/effect/EffectTypes.h>
 
@@ -28,51 +29,16 @@ namespace coral {
 /**
  * Where the pixels of a PixelBufferView live.
  *
- * The effect library deliberately does not include a platform graphics header. A platform input node
- * interprets the native handle it understands; a generic node consumes CPU planes.
+ * These are aliases of the vocabulary in coral/core/PixelBufferTypes.h, which CoralMedia uses as
+ * well: the two sides cannot drift and no conversion table is needed. The effect library still
+ * does not include a platform graphics header or a CoralMedia header.
  */
-enum class PixelBufferStorageKind : uint8_t {
-  Cpu,
-  D3D11Texture,
-  MetalTexture,
-  OpenGLTexture,
-  VulkanImage,
-  AndroidHardwareBuffer,
-  IOSurface,
-  OHNativeBuffer,
-  LinuxDmaBuf,
-  NativeSurface,
-};
-
-/** The native handle carried by a PixelBufferView. */
-enum class NativeHandleKind : uint8_t {
-  None,
-  D3D11Texture2D,
-  MetalTexture,
-  OpenGLTexture,
-  VulkanImage,
-  AndroidHardwareBuffer,
-  IOSurface,
-  OHNativeBuffer,
-  LinuxDmaBuf,
-  NativeSurface,
-};
-
-/** What a consumer can do with the view without a conversion. */
-enum class PixelBufferCapability : uint32_t {
-  CpuRead = 1u << 0,
-  CpuWrite = 1u << 1,
-  TextureSample = 1u << 2,
-  TextureRender = 1u << 3,
-  Transfer = 1u << 4,
-};
-
-constexpr PixelBufferCapability operator|(const PixelBufferCapability a, const PixelBufferCapability b) {
-  return static_cast<PixelBufferCapability>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
-}
+using PixelBufferStorageKind = PixelBufferStorageType;
+using NativeHandleKind = PixelBufferNativeHandleKind;
+using PixelBufferCapability = PixelBufferStorageCapability;
 
 constexpr bool hasCapability(const PixelBufferCapability value, const PixelBufferCapability wanted) {
-  return (static_cast<uint32_t>(value) & static_cast<uint32_t>(wanted)) == static_cast<uint32_t>(wanted);
+  return hasPixelBufferCapability(value, wanted);
 }
 
 /** One CPU plane of a view. `data` is only read during submit. */
