@@ -64,6 +64,7 @@ struct AppleIOSurfaceOutputNode::State {
   std::atomic_bool zeroCopy { false };
   std::atomic_bool presentFailed { false };
   std::atomic<uint64_t> frameCount { 0 };
+  IOSurfaceRef lastRenderedSurface { nullptr };
 };
 
 namespace {
@@ -313,7 +314,10 @@ public:
     {
       const std::lock_guard<std::mutex> lock(mState->mutex);
       callback = mState->onFrameRendered;
-      if (index < mState->surfaces.size()) surface = mState->surfaces[index];
+      if (index < mState->surfaces.size()) {
+        surface = mState->surfaces[index];
+        mState->lastRenderedSurface = surface;
+      }
     }
     if (callback != nullptr) callback(index, surface, pending.timestampUs);
     mState->presentFailed.store(false, std::memory_order_release);
@@ -438,6 +442,11 @@ uint32_t AppleIOSurfaceOutputNode::height() const noexcept {
 
 bool AppleIOSurfaceOutputNode::isZeroCopy() const noexcept {
   return mState->zeroCopy.load(std::memory_order_relaxed);
+}
+
+IOSurfaceRef AppleIOSurfaceOutputNode::lastRenderedSurface() const noexcept {
+  const std::lock_guard<std::mutex> lock(mState->mutex);
+  return mState->lastRenderedSurface;
 }
 
 uint64_t AppleIOSurfaceOutputNode::frameCount() const noexcept {
