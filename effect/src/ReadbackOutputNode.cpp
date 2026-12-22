@@ -80,8 +80,8 @@ void flipRows(std::vector<uint8_t>& pixels, const uint32_t width, const uint32_t
 std::vector<uint8_t> transformPixels(const uint8_t* source, const uint32_t sourceWidth, const uint32_t sourceHeight,
                                      const EffectRotation rotation, const bool mirrorHorizontal,
                                      const bool mirrorVertical, const uint32_t outputWidth,
-                                     const uint32_t outputHeight) {
-  std::vector<uint8_t> output(static_cast<size_t>(outputWidth) * outputHeight * 4);
+                                     const uint32_t outputHeight, const size_t pixelBytes) {
+  std::vector<uint8_t> output(static_cast<size_t>(outputWidth) * outputHeight * pixelBytes);
   for (uint32_t y = 0; y < outputHeight; ++y) {
     for (uint32_t x = 0; x < outputWidth; ++x) {
       uint32_t ox = x;
@@ -108,8 +108,8 @@ std::vector<uint8_t> transformPixels(const uint8_t* source, const uint32_t sourc
           break;
       }
       if (sx < sourceWidth && sy < sourceHeight) {
-        std::memcpy(output.data() + (static_cast<size_t>(y) * outputWidth + x) * 4,
-                    source + (static_cast<size_t>(sy) * sourceWidth + sx) * 4, 4);
+        std::memcpy(output.data() + (static_cast<size_t>(y) * outputWidth + x) * pixelBytes,
+                    source + (static_cast<size_t>(sy) * sourceWidth + sx) * pixelBytes, pixelBytes);
       }
     }
   }
@@ -118,14 +118,15 @@ std::vector<uint8_t> transformPixels(const uint8_t* source, const uint32_t sourc
 
 std::vector<uint8_t> scaleNearest(const std::vector<uint8_t>& source, const uint32_t sourceWidth,
                                   const uint32_t sourceHeight, const uint32_t targetWidth,
-                                  const uint32_t targetHeight) {
-  std::vector<uint8_t> output(static_cast<size_t>(targetWidth) * targetHeight * 4);
+                                  const uint32_t targetHeight, const size_t pixelBytes) {
+  std::vector<uint8_t> output(static_cast<size_t>(targetWidth) * targetHeight * pixelBytes);
   for (uint32_t y = 0; y < targetHeight; ++y) {
     const uint32_t sy = static_cast<uint32_t>((static_cast<uint64_t>(y) * sourceHeight) / targetHeight);
     for (uint32_t x = 0; x < targetWidth; ++x) {
       const uint32_t sx = static_cast<uint32_t>((static_cast<uint64_t>(x) * sourceWidth) / targetWidth);
-      std::memcpy(output.data() + (static_cast<size_t>(y) * targetWidth + x) * 4,
-                  source.data() + (static_cast<size_t>(sy) * sourceWidth + sx) * 4, 4);
+      std::memcpy(output.data() + (static_cast<size_t>(y) * targetWidth + x) * pixelBytes,
+                  source.data() + (static_cast<size_t>(sy) * sourceWidth + sx) * pixelBytes,
+                  pixelBytes);
     }
   }
   return output;
@@ -387,11 +388,11 @@ private:
     if (pending.rotation != EffectRotation::None || pending.mirrorHorizontal || pending.mirrorVertical) {
       pixels = transformPixels(pixels.data(), pending.width, pending.height, pending.rotation,
                                pending.mirrorHorizontal, pending.mirrorVertical, pending.transformedWidth,
-                               pending.transformedHeight);
+                               pending.transformedHeight, pixelBytes);
     }
     if (pending.outputWidth != pending.transformedWidth || pending.outputHeight != pending.transformedHeight) {
       pixels = scaleNearest(pixels, pending.transformedWidth, pending.transformedHeight, pending.outputWidth,
-                            pending.outputHeight);
+                            pending.outputHeight, pixelBytes);
     }
     pending.device->unmapBuffer(pending.buffer);
     releaseBuffer(pending.buffer, pending.bytes);
