@@ -765,12 +765,22 @@ EffectResult EngineImpl::execute(std::shared_ptr<Fence>* const frameFence) {
 #endif
     processCommandsExternal();
     if (mPaused.load(std::memory_order_acquire)) return EffectResult::Success;
+    std::shared_ptr<FrameCompletion> completion;
+    if (frameFence != nullptr) {
+      completion = std::make_shared<FrameCompletion>();
+    }
     std::string error;
-    const EffectResult result = renderFrame(error, nullptr);
+    const EffectResult result = renderFrame(error, &completion);
     if (result != EffectResult::Success && !error.empty() && error != mLastFrameError) {
       mLastFrameError = error;
       report(EffectSeverity::Warning, error);
     }
+    if (frameFence != nullptr && result == EffectResult::Success && completion != nullptr) {
+      *frameFence = detail::makeFence(completion);
+    }
+    // No render thread polls the submission ring in external-drive mode; poll here so a previous
+    // frame's completion fence reaches the caller.
+    if (mCore != nullptr) mCore->pollCompletions();
     return result;
   }
 
@@ -1094,7 +1104,10 @@ EffectResult EngineImpl::processCommandsExternal() {
         if (command.done != nullptr) command.done->set_value(EffectResult::Success);
         break;
       case Command::Kind::WaitIdle:
-        if (mCore != nullptr) mCore->waitIdle();
+        if (mCore != nullptr) {
+          mCore->waitIdle();
+          mCore->pollCompletions();
+        }
         if (command.done != nullptr) command.done->set_value(EffectResult::Success);
         break;
       case Command::Kind::Pause:
