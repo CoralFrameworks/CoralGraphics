@@ -120,7 +120,7 @@ EngineImpl::~EngineImpl() {
   // runtime behind it. Detaching one at a time lets `Graph::detach` maintain the output and edges.
   std::vector<std::shared_ptr<EffectNode>> nodes;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     nodes = mGraph.nodes();
     std::string ignored;
     for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -153,7 +153,7 @@ EffectResult EngineImpl::attach(const std::shared_ptr<EffectNode>& node) {
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.attach(node, diagnostic);
   }
   if (result != EffectResult::Success) {
@@ -182,7 +182,7 @@ EffectResult EngineImpl::detach(const std::shared_ptr<EffectNode>& node) {
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.detach(node->id(), diagnostic);
   }
   if (result != EffectResult::Success) {
@@ -223,7 +223,7 @@ EffectResult EngineImpl::connect(const std::shared_ptr<EffectNode>& from,
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.connect(from->id(), to->id(), inputIndex, diagnostic);
   }
   if (result != EffectResult::Success) setDiagnostic("connect: " + diagnostic);
@@ -240,7 +240,7 @@ EffectResult EngineImpl::disconnect(const std::shared_ptr<EffectNode>& from,
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.disconnect(from->id(), to->id(), inputIndex, diagnostic);
   }
   if (result != EffectResult::Success) setDiagnostic("disconnect: " + diagnostic);
@@ -255,11 +255,29 @@ EffectResult EngineImpl::setOutput(const std::shared_ptr<EffectOutputNode>& outp
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.setOutput(output->id(), diagnostic);
   }
   if (result != EffectResult::Success) setDiagnostic("setOutput: " + diagnostic);
   return result;
+}
+
+EffectResult EngineImpl::updateGraph(const std::function<void()>& update) {
+  if (!update) {
+    setDiagnostic("updateGraph: the callback is empty");
+    return EffectResult::InvalidArgument;
+  }
+  // Hold the graph lock across every mutation in the callback. The render thread's plan snapshot
+  // takes the same recursive lock, so it sees either the previous graph or the fully updated one,
+  // never the intermediate state of a multi-edge rewire.
+  std::lock_guard<std::recursive_mutex> lock(mMutex);
+  try {
+    update();
+  } catch (...) {
+    setDiagnostic("updateGraph: the graph update threw an exception");
+    return EffectResult::InvalidArgument;
+  }
+  return EffectResult::Success;
 }
 
 EffectResult EngineImpl::addOutput(const std::shared_ptr<EffectOutputNode>& output) {
@@ -270,7 +288,7 @@ EffectResult EngineImpl::addOutput(const std::shared_ptr<EffectOutputNode>& outp
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.addOutput(output->id(), diagnostic);
   }
   if (result != EffectResult::Success) setDiagnostic("addOutput: " + diagnostic);
@@ -285,7 +303,7 @@ EffectResult EngineImpl::removeOutput(const std::shared_ptr<EffectOutputNode>& o
   std::string diagnostic;
   EffectResult result;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result = mGraph.removeOutput(output->id(), diagnostic);
   }
   if (result != EffectResult::Success) {
@@ -318,7 +336,7 @@ EffectResult EngineImpl::resetGraph() {
   std::vector<std::shared_ptr<InputRuntime>> inputRuntimes;
   std::vector<std::shared_ptr<OutputRuntime>> outputRuntimes;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     nodes = mGraph.nodes();
     std::string ignored;
     for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -368,7 +386,7 @@ EffectResult EngineImpl::prepareOutputs() {
 
 EffectResult EngineImpl::checkInputPorts(const NodeId node, const uint32_t inputCount,
   std::string& diagnostic) const {
-  const std::lock_guard<std::mutex> lock(mMutex);
+  const std::lock_guard<std::recursive_mutex> lock(mMutex);
   if (mGraph.countEdgesAtOrBeyond(node, inputCount) == 0) return EffectResult::Success;
   diagnostic = "the shader declares " + std::to_string(inputCount) +
                " input(s), which would orphan a connection already made to this node";
@@ -377,7 +395,7 @@ EffectResult EngineImpl::checkInputPorts(const NodeId node, const uint32_t input
 
 EffectResult EngineImpl::buildPlan(GraphPlan& plan, std::string& error) const {
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     std::string diagnostic;
     const EffectResult valid = mGraph.validate(diagnostic);
     if (valid != EffectResult::Success) {
@@ -602,7 +620,7 @@ EffectResult EngineImpl::stopLocked() {
       mCore->waitIdle();
       std::vector<std::shared_ptr<EffectNode>> nodes;
       {
-        const std::lock_guard<std::mutex> lock(mMutex);
+        const std::lock_guard<std::recursive_mutex> lock(mMutex);
         nodes = mGraph.nodes();
       }
       for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -868,7 +886,7 @@ EffectEngineStats EngineImpl::stats() const {
     result = mStats;
   }
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     result.nodeCount = static_cast<uint32_t>(mGraph.size());
   }
   {
@@ -1006,7 +1024,7 @@ bool EngineImpl::recoverOnRenderThread() {
   bool hasSurface = false;
   std::vector<std::shared_ptr<EffectNode>> nodes;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     nodes = mGraph.nodes();
     const std::shared_ptr<EffectNode> output = mGraph.find(mGraph.output());
     if (output != nullptr) {
@@ -1046,7 +1064,7 @@ EffectResult EngineImpl::initializeExternal() {
   backend::SurfaceDescriptor surface;
   bool hasSurface = false;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     const std::shared_ptr<EffectNode> output = mGraph.find(mGraph.output());
     if (output != nullptr) {
       if (const std::shared_ptr<OutputRuntime> runtime = NodeAccess::outputRuntime(*output)) {
@@ -1072,7 +1090,7 @@ EffectResult EngineImpl::initializeExternal() {
 
   std::vector<std::shared_ptr<EffectNode>> nodes;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     nodes = mGraph.nodes();
   }
   for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1142,7 +1160,7 @@ EffectResult EngineImpl::processCommandsExternal() {
         } else {
           std::vector<std::shared_ptr<EffectNode>> nodes;
           {
-            const std::lock_guard<std::mutex> lock(mMutex);
+            const std::lock_guard<std::recursive_mutex> lock(mMutex);
             nodes = mGraph.nodes();
           }
           for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1192,7 +1210,7 @@ void EngineImpl::renderLoop() {
   backend::SurfaceDescriptor surfaceDescriptor;
   bool hasSurface = false;
   {
-    const std::lock_guard<std::mutex> lock(mMutex);
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
     const std::shared_ptr<EffectNode> output = mGraph.find(mGraph.output());
     if (output != nullptr) {
       if (const std::shared_ptr<OutputRuntime> runtime = NodeAccess::outputRuntime(*output)) {
@@ -1231,7 +1249,7 @@ void EngineImpl::renderLoop() {
   if (mCore->device() != nullptr) {
     std::vector<std::shared_ptr<EffectNode>> nodes;
     {
-      const std::lock_guard<std::mutex> lock(mMutex);
+      const std::lock_guard<std::recursive_mutex> lock(mMutex);
       nodes = mGraph.nodes();
     }
     for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1253,7 +1271,7 @@ void EngineImpl::renderLoop() {
     if (deviceCanDefer) {
       std::vector<std::shared_ptr<EffectNode>> nodes;
       {
-        const std::lock_guard<std::mutex> lock(mMutex);
+        const std::lock_guard<std::recursive_mutex> lock(mMutex);
         nodes = mGraph.nodes();
       }
       for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1277,7 +1295,7 @@ void EngineImpl::renderLoop() {
   if (mCore->device() != nullptr && !mConfig.asyncShaderCompilation) {
     std::vector<std::shared_ptr<EffectNode>> nodes;
     {
-      const std::lock_guard<std::mutex> lock(mMutex);
+      const std::lock_guard<std::recursive_mutex> lock(mMutex);
       nodes = mGraph.nodes();
     }
     for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1394,7 +1412,7 @@ void EngineImpl::renderLoop() {
           } else {
             std::vector<std::shared_ptr<EffectNode>> nodes;
             {
-              const std::lock_guard<std::mutex> lock(mMutex);
+              const std::lock_guard<std::recursive_mutex> lock(mMutex);
               nodes = mGraph.nodes();
             }
             for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1527,7 +1545,7 @@ void EngineImpl::renderLoop() {
   {
     std::vector<std::shared_ptr<EffectNode>> nodes;
     {
-      const std::lock_guard<std::mutex> lock(mMutex);
+      const std::lock_guard<std::recursive_mutex> lock(mMutex);
       nodes = mGraph.nodes();
     }
     for (const std::shared_ptr<EffectNode>& node: nodes) {
@@ -1618,6 +1636,10 @@ void notifyGraphCall(const EffectEngine::GraphCall call) {
   if (observer) observer(call);
 }
 } // namespace anonymous
+
+EffectResult EffectEngine::updateGraph(const std::function<void()>& update) {
+  return mImpl->updateGraph(update);
+}
 
 EffectResult EffectEngine::attach(const std::shared_ptr<EffectNode>& node) {
   notifyGraphCall(GraphCall::Attach);

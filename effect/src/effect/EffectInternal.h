@@ -546,6 +546,7 @@ public:
   EffectResult disconnect(const std::shared_ptr<EffectNode>& from, const std::shared_ptr<EffectNode>& to,
                           uint32_t inputIndex);
   EffectResult setOutput(const std::shared_ptr<EffectOutputNode>& output);
+  EffectResult updateGraph(const std::function<void()>& update);
   EffectResult addOutput(const std::shared_ptr<EffectOutputNode>& output);
   EffectResult removeOutput(const std::shared_ptr<EffectOutputNode>& output);
   /** Detaches and unbinds every node while keeping the device, render thread and program caches. */
@@ -625,7 +626,7 @@ public:
 
   [[nodiscard]] Graph& graph() noexcept { return mGraph; }
   [[nodiscard]] const Graph& graph() const noexcept { return mGraph; }
-  [[nodiscard]] std::mutex& mutex() const noexcept { return mMutex; }
+  [[nodiscard]] std::recursive_mutex& mutex() const noexcept { return mMutex; }
 
   /** Publishes this frame's counters. Called on the render thread. */
   void publishStats(uint32_t droppedDelta);
@@ -711,7 +712,7 @@ private:
   /** The cache counters when the current `start()` began, so its own hits and misses can be told apart. */
   ShaderCacheSample mShaderCacheBeforeStart;
 
-  mutable std::mutex mMutex;
+  mutable std::recursive_mutex mMutex;
   Graph mGraph;
 
   std::atomic<uint32_t> mRenderWidth { 0 };
