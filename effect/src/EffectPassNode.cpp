@@ -370,6 +370,24 @@ EffectResult EffectPassNode::setOutputScale(const float scaleX, const float scal
   return EffectResult::Success;
 }
 
+float EffectPassNode::outputScaleX() const noexcept {
+  detail::NodeImpl& state = detail::NodeAccess::impl(*this);
+  const std::lock_guard<std::mutex> lock(state.mutex);
+  return state.snapshot.outputScale;
+}
+
+float EffectPassNode::outputScaleY() const noexcept {
+  detail::NodeImpl& state = detail::NodeAccess::impl(*this);
+  const std::lock_guard<std::mutex> lock(state.mutex);
+  return state.snapshot.outputScaleY;
+}
+
+EffectPixelFormat EffectPassNode::outputFormat() const noexcept {
+  detail::NodeImpl& state = detail::NodeAccess::impl(*this);
+  const std::lock_guard<std::mutex> lock(state.mutex);
+  return state.snapshot.outputFormat;
+}
+
 EffectResult EffectPassNode::setOutputFormat(const EffectPixelFormat format) {
   if (!isAttached()) return EffectResult::NotAttached;
   if (format != EffectPixelFormat::RGBA8 && format != EffectPixelFormat::RGBA16F) {
