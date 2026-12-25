@@ -233,6 +233,7 @@ struct NodeSnapshot {
   std::vector<SequenceState> sequences;
 
   float outputScale = 1.0f;
+  float outputScaleY = 1.0f;
   EffectPixelFormat outputFormat = EffectPixelFormat::RGBA8;
   uint32_t timestampInput = 0;
 

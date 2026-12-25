@@ -89,6 +89,11 @@ public:
 
   /** Scale of the output relative to the engine's render size, e.g. 0.5 for a half-resolution pass. */
   EffectResult setOutputScale(float scale);
+  /**
+   * Independent X/Y scales relative to the engine's render size. This is what a frame-contract
+   * conform needs when width and height change by different ratios.
+   */
+  EffectResult setOutputScale(float scaleX, float scaleY);
 
   /** Format of this pass's output frame: `RGBA8` or `RGBA16F`. */
   EffectResult setOutputFormat(EffectPixelFormat format);
