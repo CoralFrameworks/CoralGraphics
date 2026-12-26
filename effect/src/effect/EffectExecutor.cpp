@@ -442,6 +442,7 @@ EffectResult GraphExecutor::execute(const GraphPlan& plan, const FrameContext& c
       const bool hasTransform = directOutput->targetTransform(rotation, mirrorH, mirrorV);
       const bool hasTarget = directOutput->targetSize(context.renderWidth, context.renderHeight, targetW, targetH);
       if (pass->directToSurface() && passSnapshot.outputScale == 1.0f &&
+          passSnapshot.outputScaleY == 1.0f &&
           passSnapshot.outputFormat == directOutput->targetFormat() && !hasTransform && !hasTarget) {
         std::string directError;
         if (directOutput->beginDirectFrame(frameContext, context.renderWidth, context.renderHeight, directError) &&
@@ -672,9 +673,12 @@ EffectResult GraphExecutor::execute(const GraphPlan& plan, const FrameContext& c
                   "the pass '" + snapshot.name + "' has no compiled program: " + runtime.diagnostics);
     }
 
-    const float scale = snapshot.outputScale > 0.0f ? snapshot.outputScale : 1.0f;
-    const uint32_t targetWidth = std::max(1u, static_cast<uint32_t>(std::lround(context.renderWidth * scale)));
-    const uint32_t targetHeight = std::max(1u, static_cast<uint32_t>(std::lround(context.renderHeight * scale)));
+    const float scaleX = snapshot.outputScale > 0.0f ? snapshot.outputScale : 1.0f;
+    const float scaleY = snapshot.outputScaleY > 0.0f ? snapshot.outputScaleY : 1.0f;
+    const uint32_t targetWidth =
+      std::max(1u, static_cast<uint32_t>(std::lround(context.renderWidth * scaleX)));
+    const uint32_t targetHeight =
+      std::max(1u, static_cast<uint32_t>(std::lround(context.renderHeight * scaleY)));
     FrameKey key;
     key.width = targetWidth;
     key.height = targetHeight;

@@ -2834,3 +2834,55 @@ TEST(EffectPipeline, ConcurrentStopsAreBothSafeAndTheEngineCanRestart) {
   graph.engine->stop();
 }
 
+TEST(EffectPipeline, AReadbackRotationKeepsRgba16fHalfPixelSize) {
+  constexpr uint32_t kWidth = 16;
+  constexpr uint32_t kHeight = 8;
+  EffectEngineConfig config = testConfig();
+  config.renderWidth = kWidth;
+  config.renderHeight = kHeight;
+  const auto engine = EffectEngine::create(config);
+  ASSERT_NE(engine, nullptr);
+  const auto input = coral::VideoFrameInputNode::create(kWidth, kHeight);
+  const auto pass = engine->createEffectNode("rotate16");
+  const auto output = coral::ReadbackOutputNode::create();
+  ASSERT_NE(input, nullptr);
+  ASSERT_NE(pass, nullptr);
+  ASSERT_NE(output, nullptr);
+
+  std::vector<uint8_t> rows(static_cast<size_t>(kWidth) * kHeight * 4, 0);
+  for (uint32_t i = 0; i < kWidth * kHeight; ++i) {
+    rows[i * 4 + 1] = 255;
+    rows[i * 4 + 3] = 255;
+  }
+  coral::VideoFrameDesc frame;
+  frame.width = kWidth;
+  frame.height = kHeight;
+  frame.format = coral::EffectPixelFormat::RGBA8;
+  frame.planes[0] = { rows.data(), kWidth * 4 };
+  frame.planeCount = 1;
+  ASSERT_EQ(input->submit(frame), EffectResult::Success);
+
+  coral::EffectOutputConfig outputConfig;
+  outputConfig.rotation = coral::EffectRotation::Clockwise90;
+  outputConfig.format = coral::EffectPixelFormat::RGBA16F;
+  ASSERT_EQ(output->configure(outputConfig), EffectResult::Success);
+  ASSERT_EQ(pass->setShader(bodyShader("  return texture(uInput0, uv);")), EffectResult::Success);
+  ASSERT_EQ(pass->setOutputFormat(coral::EffectPixelFormat::RGBA16F), EffectResult::Success);
+  ASSERT_EQ(engine->attach(input), EffectResult::Success);
+  ASSERT_EQ(engine->attach(output), EffectResult::Success);
+  ASSERT_EQ(engine->connect(input, pass), EffectResult::Success);
+  ASSERT_EQ(engine->connect(pass, output), EffectResult::Success);
+  ASSERT_EQ(engine->setOutput(output), EffectResult::Success);
+
+  const EffectResult started = engine->start();
+  if (started == EffectResult::DeviceLost) GTEST_SKIP() << engine->diagnostics();
+  ASSERT_EQ(started, EffectResult::Success) << engine->diagnostics();
+  ASSERT_EQ(engine->execute(), EffectResult::Success) << engine->diagnostics();
+  coral::EffectFrame delivered;
+  std::vector<uint8_t> pixels;
+  ASSERT_TRUE(output->waitForFrame(&delivered, &pixels));
+  EXPECT_EQ(pixels.size(), static_cast<size_t>(kWidth) * kHeight * 8);
+  EXPECT_EQ(delivered.width(), kHeight);
+  EXPECT_EQ(delivered.height(), kWidth);
+  engine->stop();
+}

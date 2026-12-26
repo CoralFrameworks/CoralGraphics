@@ -303,6 +303,15 @@ public:
     uint32_t inputIndex = 0);
   EffectResult setOutput(const std::shared_ptr<EffectOutputNode>& output);
 
+  /**
+   * Runs @p update while holding the graph lock. The render thread cannot snapshot the graph while
+   * the callback runs, so a sequence of attach/connect/disconnect/setOutput calls made from this
+   * thread is published as one atomic graph update: the render thread sees either the previous
+   * graph or the completed one, never a half-rewired graph. Nested graph calls from the same thread
+   * re-enter the lock; a callback that throws is reported as InvalidArgument with a diagnostic.
+   */
+  EffectResult updateGraph(const std::function<void()>& update);
+
   /** Adds a secondary terminal output; the primary output from `setOutput` remains the device surface. */
   EffectResult addOutput(const std::shared_ptr<EffectOutputNode>& output);
   EffectResult removeOutput(const std::shared_ptr<EffectOutputNode>& output);

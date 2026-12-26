@@ -134,6 +134,13 @@ public:
   /** @return true when the frame was written into the surface's own storage, with no intermediate copy. */
   [[nodiscard]] bool isZeroCopy() const noexcept;
 
+  /**
+   * @return the surface that the most recently completed submission wrote, or null before the first
+   * one. This stays accurate across an engine-retried submission that advanced the ring more than
+   * once.
+   */
+  [[nodiscard]] IOSurfaceRef lastRenderedSurface() const noexcept;
+
   /** @return how many frames the node has recorded into the surface. */
   [[nodiscard]] uint64_t frameCount() const noexcept;
 
