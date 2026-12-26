@@ -1815,6 +1815,12 @@ backend::Device* EffectEngine::device() const noexcept {
   return core != nullptr ? core->device() : nullptr;
 }
 
+uint64_t EffectEngine::deviceGeneration() const noexcept {
+  if (mImpl == nullptr) return 0;
+  const auto* core = mImpl->core();
+  return core != nullptr ? core->deviceGeneration() : 0;
+}
+
 bool EffectEngine::hasAdapterLuid() const noexcept {
   const auto* device = this->device();
   return device != nullptr && device->getInfo().adapterLuidValid;

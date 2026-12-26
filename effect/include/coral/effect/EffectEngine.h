@@ -418,6 +418,13 @@ public:
   /** The device the running engine renders with, or null before `start()`. */
   [[nodiscard]] backend::Device* device() const noexcept;
 
+  /**
+   * Monotonic generation of the current device instance. It changes when the engine starts or
+   * recovers a new device, even if an allocator reuses the same native device pointer. Zero before
+   * the first device is created.
+   */
+  [[nodiscard]] uint64_t deviceGeneration() const noexcept;
+
   /** Whether the running device reports a Windows adapter LUID. */
   [[nodiscard]] bool hasAdapterLuid() const noexcept;
 
