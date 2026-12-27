@@ -17,6 +17,7 @@
 #ifndef CORAL_EFFECT_EFFECT_DEVICE_TRANSFER_H
 #define CORAL_EFFECT_EFFECT_DEVICE_TRANSFER_H
 
+#include <coral/effect/EffectInputNode.h>
 #include <coral/effect/EffectTexture.h>
 #include <coral/effect/EffectTypes.h>
 #include <coral/effect/Fence.h>
@@ -79,13 +80,17 @@ public:
     const EffectDeviceFrame& source, const EffectDeviceIdentity& destination) const = 0;
 
   /**
-   * Records or starts a transfer into @p destination. On success @p result is a destination-device
-   * texture and @p completion signals when the destination may first be sampled. Both the source
-   * texture and @p result must remain alive until @p completion has completed. On failure @p result
-   * must remain unchanged and @p diagnostic describes the error.
+   * Records or starts a transfer into @p destination. On success @p result is an EffectInputNode on
+   * the destination device that can be returned from RenderSourceInstance::inputNode() directly, and
+   * @p completion signals when it may first be sampled. Both the source texture and @p result must
+   * remain alive until @p completion has completed. On failure @p result must remain unchanged and
+   * @p diagnostic describes the error.
+   *
+   * The result is an input node rather than an EffectExternalTexture because the generic external
+   * texture is not itself sampleable through an EffectInputNode on every backend.
    */
   [[nodiscard]] virtual EffectResult transfer(const EffectDeviceFrame& source,
-    const EffectDeviceIdentity& destination, EffectExternalTexture& result,
+    const EffectDeviceIdentity& destination, std::shared_ptr<EffectInputNode>& result,
     std::shared_ptr<Fence>& completion, std::string& diagnostic) = 0;
 };
 
