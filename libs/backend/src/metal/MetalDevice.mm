@@ -272,7 +272,9 @@ Result MetalDevice::createDevice(const DeviceConfiguration& configuration) {
   mIos = false;
 #endif
 
-  mDevice = MTLCreateSystemDefaultDevice();
+  mDevice = configuration.metalDevice != nullptr
+    ? (__bridge id<MTLDevice>)configuration.metalDevice
+    : MTLCreateSystemDefaultDevice();
   if (mDevice == nil) {
     emitMessage(MessageSeverity::Error,
             "no Metal device is available: MTLCreateSystemDefaultDevice returned nil. On a Mac this means the "

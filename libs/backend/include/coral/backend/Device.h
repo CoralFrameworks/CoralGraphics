@@ -82,6 +82,13 @@ struct DeviceConfiguration {
   const SurfaceDescriptor* surface = nullptr;
 
   /**
+   * Metal only: an existing `id<MTLDevice>` (passed as an untyped pointer) to create this backend
+   * device on. Null uses the system default. The caller retains the MTLDevice for the backend
+   * device's lifetime. Other backends ignore this field.
+   */
+  void* metalDevice = nullptr;
+
+  /**
    * The platform context this device should share resources with, or null to start a new group.
    *
    * Taken from `Device::nativeContext()` of an existing device of the same backend. Sharing is what makes a texture
