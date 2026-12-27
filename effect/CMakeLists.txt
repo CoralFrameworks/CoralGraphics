@@ -184,12 +184,14 @@ endif ()
 # Objective-C-visible frameworks; the macOS CGL path lives in the same file behind a target conditional.
 if (APPLE)
   add_library(effect_apple OBJECT
+      include/coral/effect/platform/apple/AppleIOSurfaceDeviceTransfer.h
       include/coral/effect/platform/apple/AppleIOSurfaceInputNode.h
       include/coral/effect/platform/apple/AppleIOSurfaceOutputNode.h
       include/coral/effect/platform/apple/AppleViewOutputNode.h
       include/coral/effect/platform/apple/AppleLayerOutputNode.h
       src/platform/apple/AppleIOSurfaceGL.h
       src/platform/apple/AppleIOSurfaceGL.mm
+      src/platform/apple/AppleIOSurfaceDeviceTransfer.mm
       src/platform/apple/AppleIOSurfaceInputNode.mm
       src/platform/apple/AppleIOSurfaceOutputNode.mm
       src/platform/apple/AppleViewOutputNode.mm
