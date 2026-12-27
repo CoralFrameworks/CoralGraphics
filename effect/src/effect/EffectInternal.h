@@ -572,6 +572,9 @@ public:
   EffectResult flushAndWait();
 
   void setExternalTextureResolver(std::shared_ptr<EffectExternalTextureResolver> resolver);
+
+  void setDeviceTransfer(std::shared_ptr<EffectDeviceTransfer> transfer);
+  [[nodiscard]] std::shared_ptr<EffectDeviceTransfer> deviceTransfer() const;
   void setOnDeviceReady(std::function<void(backend::Device&)> callback);
   void setOnBeforeFrame(std::function<void(backend::Device&)> callback);
   void setOnAfterFrame(std::function<void(backend::Device&)> callback);
@@ -772,6 +775,8 @@ private:
 
   std::unique_ptr<RenderCore> mCore;
   std::shared_ptr<EffectExternalTextureResolver> mExternalTextureResolver;
+
+  std::shared_ptr<EffectDeviceTransfer> mDeviceTransfer;
   std::function<void(backend::Device&)> mOnBeforeFrame;
   std::function<void(backend::Device&)> mOnAfterFrame;
   std::function<void(backend::Device&, std::shared_ptr<Fence>)> mOnFrameSubmitted;

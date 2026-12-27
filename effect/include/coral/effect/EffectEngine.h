@@ -236,6 +236,7 @@ struct EffectEngineStats {
  * cannot reach an output is rejected by the graph validator.
  */
 class EffectExternalTextureResolver;
+class EffectDeviceTransfer;
 
 class EffectEngine final {
 public:
@@ -257,6 +258,13 @@ public:
 
   /** Registers the platform resolver used by TextureSource::Kind::External. */
   void setExternalTextureResolver(std::shared_ptr<EffectExternalTextureResolver> resolver);
+
+  /**
+   * Installs the optional cross-device texture transfer service used by device-aware sources. The
+   * engine only owns the service reference; transfers and their fences are managed by it.
+   */
+  void setDeviceTransfer(std::shared_ptr<EffectDeviceTransfer> transfer);
+  [[nodiscard]] std::shared_ptr<EffectDeviceTransfer> deviceTransfer() const;
 
   /** Called on the render thread after a device is created or recovered. */
   void setOnDeviceReady(std::function<void(backend::Device&)> callback);

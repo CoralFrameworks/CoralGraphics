@@ -901,6 +901,14 @@ void EngineImpl::setExternalTextureResolver(std::shared_ptr<EffectExternalTextur
   if (mCore != nullptr) mCore->setExternalTextureResolver(mExternalTextureResolver);
 }
 
+void EngineImpl::setDeviceTransfer(std::shared_ptr<EffectDeviceTransfer> transfer) {
+  mDeviceTransfer = std::move(transfer);
+}
+
+std::shared_ptr<EffectDeviceTransfer> EngineImpl::deviceTransfer() const {
+  return mDeviceTransfer;
+}
+
 void EngineImpl::setOnDeviceReady(std::function<void(backend::Device&)> callback) {
   mOnDeviceReady = std::move(callback);
 }
@@ -1737,6 +1745,14 @@ EffectResult EffectEngine::execute(std::shared_ptr<Fence>* const frameFence) {
 
 void EffectEngine::setExternalTextureResolver(std::shared_ptr<EffectExternalTextureResolver> resolver) {
   mImpl->setExternalTextureResolver(std::move(resolver));
+}
+
+void EffectEngine::setDeviceTransfer(std::shared_ptr<EffectDeviceTransfer> transfer) {
+  mImpl->setDeviceTransfer(std::move(transfer));
+}
+
+std::shared_ptr<EffectDeviceTransfer> EffectEngine::deviceTransfer() const {
+  return mImpl != nullptr ? mImpl->deviceTransfer() : nullptr;
 }
 
 void EffectEngine::setOnDeviceReady(std::function<void(backend::Device&)> callback) {
