@@ -20,6 +20,7 @@
 #include <coral/utils/compiler.h>
 
 #include <cstddef>
+#include <array>
 #include <cstdint>
 
 namespace backend {
@@ -924,6 +925,14 @@ struct DeviceInfo {  Backend backend = Backend::Null;
 
   /** Human readable description of the backend implementation, e.g. "coral/backend/gl". */
   const char* backendName = "";
+
+  /**
+   * Stable per-device UUID for sharing-domain identity, when the platform can report one. This is
+   * not a process-local pointer and remains comparable across devices of the same backend that
+   * describe the same physical device. Backends without a reliable UUID leave this invalid.
+   */
+  std::array<uint8_t, 16> deviceUuid{};
+  bool deviceUuidValid = false;
 };
 
 /**

@@ -326,6 +326,13 @@ void MetalDevice::buildCapabilities(const DeviceConfiguration& configuration) {
   mInfo.backendName = mBackendName.c_str();
   mInfo.acceptsSpirv = true;
   mInfo.acceptsGlslDirect = false;
+  const uint64_t registryId = mDevice.registryID;
+  if (registryId != 0) {
+    for (size_t index = 0; index < sizeof(registryId) && index < mInfo.deviceUuid.size(); ++index) {
+      mInfo.deviceUuid[index] = static_cast<uint8_t>((registryId >> (index * 8)) & 0xFF);
+    }
+    mInfo.deviceUuidValid = true;
+  }
 
   Limits limits;
   // Metal's documented maxima. The device has no query for most of them, and a limit that is *reported* lower than the
