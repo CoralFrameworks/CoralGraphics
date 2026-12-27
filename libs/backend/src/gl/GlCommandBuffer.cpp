@@ -1525,14 +1525,24 @@ Result GLCommandBuffer::replay() {
           }
 
           const GLuint sourceNames[1] = { source->meta.name };
+          const GLuint targetNames[1] = { target->meta.name };
           const uint64_t key = GLDevice::makeFramebufferKey(sourceNames, 0, 1);
+          const uint64_t targetKey = GLDevice::makeFramebufferKey(targetNames, 0, 1);
           GLuint readFramebuffer = 0;
+          GLuint drawFramebuffer = 0;
           if (!isSuccess(device.acquireFramebuffer(sourceNames, 0, 1, key, &readFramebuffer))) {
+            continue;
+          }
+          if (!isSuccess(device.acquireFramebuffer(targetNames, 0, 1, targetKey, &drawFramebuffer))) {
+            api.glBindFramebuffer(GL_FRAMEBUFFER, state.framebuffer);
             continue;
           }
 
           api.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFramebuffer);
-          api.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, state.framebuffer);
+          // The pass rendered into the multisampled attachment, so `state.framebuffer` names that
+          // framebuffer. Resolving must draw into the single-sampled target's own framebuffer; using
+          // the state there blitted the source onto itself and left the snapshot texture untouched.
+          api.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFramebuffer);
           api.glBlitFramebuffer(0, 0, static_cast<GLint>(source->meta.width), static_cast<GLint>(source->meta.height), 0, 0,
                   static_cast<GLint>(target->meta.width), static_cast<GLint>(target->meta.height), GL_COLOR_BUFFER_BIT,
                   GL_NEAREST);
