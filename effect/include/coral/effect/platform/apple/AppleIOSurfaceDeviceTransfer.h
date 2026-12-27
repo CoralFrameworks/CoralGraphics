@@ -66,6 +66,10 @@ public:
   [[nodiscard]] EffectResult transfer(const EffectDeviceFrame& source,
     const EffectDeviceIdentity& destination, std::shared_ptr<EffectInputNode>& result,
     std::shared_ptr<Fence>& completion, std::string& diagnostic) override;
+
+  [[nodiscard]] EffectResult createTarget(const EffectDeviceIdentity& destination,
+    uint32_t width, uint32_t height, EffectPixelFormat format,
+    std::shared_ptr<EffectDeviceTransferTarget>& target, std::string& diagnostic) override;
 };
 
 } // namespace coral

@@ -60,6 +60,20 @@ struct EffectDeviceFrame {
   std::shared_ptr<Fence> ready;
 };
 
+/**
+ * A destination-device input that can receive multiple producer frames. A source creates one
+ * target in its device-selection hook, returns inputNode() from RenderSourceInstance::inputNode(),
+ * and calls submit() with each newly decoded EffectDeviceFrame. This avoids replacing the graph
+ * input on every frame.
+ */
+class EffectDeviceTransferTarget {
+public:
+  virtual ~EffectDeviceTransferTarget() = default;
+  [[nodiscard]] virtual std::shared_ptr<EffectInputNode> inputNode() const = 0;
+  [[nodiscard]] virtual EffectResult submit(const EffectDeviceFrame& source,
+    std::shared_ptr<Fence>& completion, std::string& diagnostic) = 0;
+};
+
 enum class EffectDeviceTransferSupport : uint8_t {
   kUnsupported = 0,
   kCopy = 1,
@@ -78,6 +92,23 @@ public:
   /** Capability query for a concrete source frame, destination sharing domain and frame format. */
   [[nodiscard]] virtual EffectDeviceTransferSupport support(
     const EffectDeviceFrame& source, const EffectDeviceIdentity& destination) const = 0;
+
+  /**
+   * Creates a persistent destination input for repeated frames of the given extent/format. On
+   * success callers keep inputNode() stable in the source instance and call submit() per frame.
+   * The default answers Unsupported so older implementations remain valid.
+   */
+  [[nodiscard]] virtual EffectResult createTarget(const EffectDeviceIdentity& destination,
+    uint32_t width, uint32_t height, EffectPixelFormat format,
+    std::shared_ptr<EffectDeviceTransferTarget>& target, std::string& diagnostic) {
+    static_cast<void>(destination);
+    static_cast<void>(width);
+    static_cast<void>(height);
+    static_cast<void>(format);
+    static_cast<void>(target);
+    diagnostic = "the transfer service does not support persistent targets";
+    return EffectResult::Unsupported;
+  }
 
   /**
    * Records or starts a transfer into @p destination. On success @p result is an EffectInputNode on
