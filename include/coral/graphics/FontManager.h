@@ -113,6 +113,10 @@ public:
    * is what a caller that only cares about the style wants. When nothing matches, the default face is returned; it is
    * never null once any font has been added.
    *
+   * An empty or unknown family prefers a face with basic text glyphs (Latin letters and a digit) over a clock, symbol
+   * or emoji face in the requested style. A named family that exists is still returned even when the caller chose a
+   * specialised face, and a collection with no text-capable face keeps the style-only match.
+   *
    * The match is by family only for the family's own faces: a bold request is answered from the regular and bold faces
    * of the *same* family where one exists, before any other family is considered. That is the ordering that makes a
    * fallback useful -- the shape of the letters is a bigger difference than their weight.
@@ -124,7 +128,8 @@ public:
    * @return the face to use when nothing else fits.
    *
    * Never null once any font has been added. Chosen to be an upright, normal-weight face, because a fallback is
-   * reached for body text far more often than for a heading.
+   * reached for body text far more often than for a heading. A face with basic text glyphs is preferred when the
+   * collection has one.
    */
   [[nodiscard]] std::shared_ptr<Typeface> defaultTypeface() const;
 

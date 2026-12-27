@@ -85,6 +85,18 @@ std::string bundledFontPath() {
   return {};
 }
 
+/** @return a bundled specialist font that has no basic text glyphs, when the resource is available. */
+std::string bundledResourceFontPath(const char* name) {
+#if defined(CORAL_GRAPHICS_RESOURCE_DIR)
+  const std::filesystem::path directory = std::filesystem::path(CORAL_GRAPHICS_RESOURCE_DIR) / "fonts";
+  const std::filesystem::path candidate = directory / name;
+  if (std::filesystem::exists(candidate)) return candidate.string();
+#else
+  static_cast<void>(name);
+#endif
+  return {};
+}
+
 /** A manager with the bundled font in it, or null when the font cannot be found. */
 std::unique_ptr<FontManager> managerWithBundledFont() {
   const std::string path = bundledFontPath();
@@ -145,6 +157,36 @@ TEST(FontManager, AnEmptyManagerAnswersNothingRatherThanCrashing) {
   EXPECT_EQ(manager.matchCharacter(U'A'), nullptr);
   EXPECT_TRUE(manager.familyNames().empty());
   EXPECT_EQ(manager.typefaceCount(), 0u);
+}
+
+TEST(FontManager, AnEmptyFamilyPrefersAFaceThatCanDrawText) {
+  const std::string specialistPath = bundledResourceFontPath("NotoColorEmoji.ttf");
+  if (specialistPath.empty()) {
+    GTEST_SKIP() << "the bundled emoji font is not available";
+  }
+  const std::string textPath = bundledFontPath();
+  ASSERT_FALSE(textPath.empty());
+
+  // The specialist is added first: this is what used to make the empty family request pick an emoji face,
+  // whose normal upright style scores as well as the text face but cannot draw "Hello".
+  FontManager manager;
+  const auto specialist = manager.addFontFromFile(specialistPath);
+  ASSERT_NE(specialist, nullptr);
+  const auto textFace = manager.addFontFromFile(textPath);
+  ASSERT_NE(textFace, nullptr);
+  EXPECT_FALSE(specialist->hasGlyphForCodePoint('A')) << "the fixture must actually lack basic text glyphs";
+
+  const auto matched = manager.matchFamilyStyle("", FontStyle::Normal());
+  ASSERT_NE(matched, nullptr);
+  EXPECT_TRUE(matched->hasGlyphForCodePoint('A'));
+  EXPECT_TRUE(matched->hasGlyphForCodePoint('a'));
+  EXPECT_TRUE(matched->hasGlyphForCodePoint('0'));
+
+  const auto fallback = manager.defaultTypeface();
+  ASSERT_NE(fallback, nullptr);
+  EXPECT_TRUE(fallback->hasGlyphForCodePoint('A'));
+  EXPECT_TRUE(fallback->hasGlyphForCodePoint('a'));
+  EXPECT_TRUE(fallback->hasGlyphForCodePoint('0'));
 }
 
 // ==================================================================================================

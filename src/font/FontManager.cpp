@@ -94,6 +94,24 @@ std::optional<int> styleDistance(const FontStyle& have, const FontStyle& wanted)
   return distance;
 }
 
+/**
+ * Whether @p face can draw ordinary text.
+ *
+ * A platform's font directory holds more than body fonts: clocks, symbols and emoji. Some of those report a normal
+ * upright style, so an empty-family request used to pick whichever of them the directory listed first and produced
+ * a blank page even though the collection had a usable text face. Basic Latin letters and a digit are the smallest
+ * useful sample for distinguishing a text face from those specialists. A collection with nothing that covers the
+ * sample keeps the old style-only answer rather than refusing to draw.
+ */
+bool hasBasicTextGlyphs(const Typeface& face) {
+  for (const char character : std::string_view("Aa0")) {
+    if (!face.hasGlyphForCodePoint(static_cast<uint32_t>(static_cast<unsigned char>(character)))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** @return the font directories for the platform this is built for. */
 std::vector<std::filesystem::path> systemFontDirectories() {
   std::vector<std::filesystem::path> directories;
@@ -256,6 +274,21 @@ std::shared_ptr<Typeface> FontManager::matchFamilyStyle(const std::string& famil
     // because "any family" has no first pass to make.
     if (pass == 0 && wanted.empty()) continue;
 
+    // An empty or unknown family is asking for any face in a style, which is what a renderer does when it has no
+    // family of its own. Prefer a face that can draw text over a clock or symbol face in that case; a named family
+    // is still answered from that family even when the caller picks one specialised for something else.
+    const bool preferTextFaces = pass == 1;
+    bool anyTextFace = false;
+    if (preferTextFaces) {
+      for (const std::shared_ptr<Typeface>& face: mImpl->faces) {
+        if (face == nullptr || toLower(face->familyName()) == wanted) continue;
+        if (hasBasicTextGlyphs(*face)) {
+          anyTextFace = true;
+          break;
+        }
+      }
+    }
+
     std::shared_ptr<Typeface> best;
     int bestDistance = 0;
 
@@ -264,6 +297,7 @@ std::shared_ptr<Typeface> FontManager::matchFamilyStyle(const std::string& famil
       const bool sameFamily = toLower(face->familyName()) == wanted;
       if (pass == 0 && !sameFamily) continue;
       if (pass == 1 && sameFamily) continue;  // already considered
+      if (preferTextFaces && anyTextFace && !hasBasicTextGlyphs(*face)) continue;
 
       const auto distance = styleDistance(face->style(), style);
       if (!distance.has_value()) continue;
@@ -301,10 +335,19 @@ std::shared_ptr<Typeface> FontManager::defaultTypeface() const {
 
   // Upright with a normal weight, which is the face body text is set in. Scored rather than required, so a collection
   // with nothing but italics still answers with its closest face rather than with nothing.
+  bool anyTextFace = false;
+  for (const std::shared_ptr<Typeface>& face: mImpl->faces) {
+    if (face != nullptr && hasBasicTextGlyphs(*face)) {
+      anyTextFace = true;
+      break;
+    }
+  }
+
   std::shared_ptr<Typeface> best;
   int bestDistance = 0;
   for (const std::shared_ptr<Typeface>& face: mImpl->faces) {
     if (face == nullptr) continue;
+    if (anyTextFace && !hasBasicTextGlyphs(*face)) continue;
     const auto distance = styleDistance(face->style(), FontStyle::Normal());
     if (!distance.has_value()) continue;
     if (best == nullptr || *distance < bestDistance) {
