@@ -38,6 +38,10 @@ const char* toString(const EffectResult result) noexcept {
       return "FramePoolExhausted";
     case EffectResult::DeviceLost:
       return "DeviceLost";
+    case EffectResult::DependencyTimeout:
+      return "DependencyTimeout";
+    case EffectResult::DependencyFailed:
+      return "DependencyFailed";
   }
   return "Unknown";
 }

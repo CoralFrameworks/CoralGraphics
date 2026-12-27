@@ -567,6 +567,9 @@ public:
   EffectResult recover();
   size_t pollCallbacks(size_t max);
   EffectResult execute(std::shared_ptr<Fence>* frameFence);
+  EffectResult execute(std::shared_ptr<Fence>* frameFence,
+    const std::vector<std::shared_ptr<Fence>>& waitFences, uint64_t timeoutNanoseconds,
+    uint64_t* waitNanoseconds);
 
   EffectResult flush();
   EffectResult flushAndWait();
@@ -659,12 +662,19 @@ private:
     std::shared_ptr<std::promise<std::shared_ptr<FrameCompletion>>> fenceDone;
     /** Set only for `Retire`: GPU resources released after the submission ring drains. */
     std::function<void()> retire;
+    /** RequestFrame only: CPU-completion fences that must signal before this frame is submitted. */
+    std::vector<std::shared_ptr<Fence>> waitFences;
+    uint64_t waitTimeoutNanoseconds = UINT64_MAX;
+    std::shared_ptr<uint64_t> waitNanoseconds;
   };
 
   /** One queued manual frame: its result promise and the optional completion promise. */
   struct FrameRequest {
     std::shared_ptr<std::promise<EffectResult>> done;
     std::shared_ptr<std::promise<std::shared_ptr<FrameCompletion>>> fenceDone;
+    std::vector<std::shared_ptr<Fence>> waitFences;
+    uint64_t waitTimeoutNanoseconds = UINT64_MAX;
+    std::shared_ptr<uint64_t> waitNanoseconds;
   };
 
   /** @return a completed future for @p kind, waiting for the render thread's answer. */

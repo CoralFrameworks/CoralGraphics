@@ -34,8 +34,10 @@ struct FenceAccess;
  * signalled, the timeout expires, or the engine shuts down (then it reports `kError`). Ordinary
  * applications can keep using `flushAndWait()` for "everything is done" barriers.
  *
- * The object is a handle, not the signal: waiting blocks the calling thread and must never be done on
- * the render thread, which would be waiting for work it has not submitted yet.
+ * The object is a handle, not the signal: calling wait() directly blocks the calling thread and must
+ * not be done on the engine's render thread. EffectEngine::executeWithDependencies() is the supported
+ * engine-level path for source completion fences; it polls completions between bounded wait slices so
+ * a dependency on work from the same engine can still progress.
  */
 class Fence {
 public:

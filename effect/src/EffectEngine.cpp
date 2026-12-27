@@ -767,8 +767,23 @@ EffectResult EngineImpl::resume() {
   return submitCommand(std::move(command));
 }
 
+namespace {
+
+EffectResult waitForFrameDependencies(const std::vector<std::shared_ptr<Fence>>& fences,
+  uint64_t timeoutNanoseconds, uint64_t* waitedNanoseconds,
+  const std::function<void()>& pollCompletions) noexcept;
+
+} // namespace
+
 EffectResult EngineImpl::execute(std::shared_ptr<Fence>* const frameFence) {
+  return execute(frameFence, {}, Fence::kWaitForEver, nullptr);
+}
+
+EffectResult EngineImpl::execute(std::shared_ptr<Fence>* const frameFence,
+  const std::vector<std::shared_ptr<Fence>>& waitFences, const uint64_t timeoutNanoseconds,
+  uint64_t* const waitNanoseconds) {
   if (frameFence != nullptr) frameFence->reset();
+  if (waitNanoseconds != nullptr) *waitNanoseconds = 0;
   if (!isRunning()) return EffectResult::NotRunning;
 
   if (mConfig.externalDrive) {
@@ -783,6 +798,11 @@ EffectResult EngineImpl::execute(std::shared_ptr<Fence>* const frameFence) {
 #endif
     processCommandsExternal();
     if (mPaused.load(std::memory_order_acquire)) return EffectResult::Success;
+    uint64_t dependencyWait = 0;
+    const auto dependencyResult = waitForFrameDependencies(waitFences, timeoutNanoseconds,
+      &dependencyWait, [this]() { if (mCore != nullptr) mCore->pollCompletions(); });
+    if (waitNanoseconds != nullptr) *waitNanoseconds = dependencyWait;
+    if (dependencyResult != EffectResult::Success) return dependencyResult;
     std::shared_ptr<FrameCompletion> completion;
     if (frameFence != nullptr) {
       completion = std::make_shared<FrameCompletion>();
@@ -808,7 +828,17 @@ EffectResult EngineImpl::execute(std::shared_ptr<Fence>* const frameFence) {
   Command command;
   command.kind = Command::Kind::RequestFrame;
   command.fenceDone = fencePromise;
+  command.waitFences = waitFences;
+  command.waitTimeoutNanoseconds = timeoutNanoseconds;
+  std::shared_ptr<uint64_t> dependencyWait;
+  if (waitNanoseconds != nullptr) {
+    dependencyWait = std::make_shared<uint64_t>(0);
+    command.waitNanoseconds = dependencyWait;
+  }
   const EffectResult result = submitCommand(std::move(command));
+  if (waitNanoseconds != nullptr && dependencyWait != nullptr) {
+    *waitNanoseconds = *dependencyWait;
+  }
   if (frameFence != nullptr && fencePromise != nullptr && result == EffectResult::Success) {
     *frameFence = detail::makeFence(fencePromise->get_future().get());
   }
@@ -1196,6 +1226,51 @@ EffectResult EngineImpl::processCommandsExternal() {
   return EffectResult::Success;
 }
 
+namespace {
+
+EffectResult waitForFrameDependencies(const std::vector<std::shared_ptr<Fence>>& fences,
+  const uint64_t timeoutNanoseconds, uint64_t* const waitedNanoseconds,
+  const std::function<void()>& pollCompletions) noexcept {
+  const auto start = std::chrono::steady_clock::now();
+  const auto elapsedNow = [start]() -> uint64_t {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now() - start).count());
+  };
+  uint64_t elapsed = 0;
+  EffectResult result = EffectResult::Success;
+  for (const auto& fence : fences) {
+    if (fence == nullptr || !fence->isValid()) continue;
+    for (;;) {
+      if (pollCompletions) pollCompletions();
+      if (!fence->isValid()) break;
+      elapsed = elapsedNow();
+      if (timeoutNanoseconds != Fence::kWaitForEver && elapsed >= timeoutNanoseconds) {
+        result = EffectResult::DependencyTimeout;
+        break;
+      }
+      uint64_t slice = 1000000; // 1 ms; keeps same-engine completion polling alive
+      if (timeoutNanoseconds != Fence::kWaitForEver) {
+        slice = std::min<uint64_t>(slice, timeoutNanoseconds - elapsed);
+      }
+      const auto status = fence->wait(Fence::Mode::kFlush, slice);
+      if (status == Fence::Status::kConditionSatisfied) break;
+      if (status == Fence::Status::kError) {
+        result = EffectResult::DependencyFailed;
+        break;
+      }
+      if (timeoutNanoseconds != Fence::kWaitForEver && elapsedNow() >= timeoutNanoseconds) {
+        result = EffectResult::DependencyTimeout;
+        break;
+      }
+    }
+    if (result != EffectResult::Success) break;
+  }
+  if (waitedNanoseconds != nullptr) *waitedNanoseconds = elapsedNow();
+  return result;
+}
+
+} // namespace
+
 void EngineImpl::failPendingRequests(const EffectResult result) {
   for (const FrameRequest& request: mPendingRequests) {
     if (request.done != nullptr) request.done->set_value(result);
@@ -1401,7 +1476,8 @@ void EngineImpl::renderLoop() {
           if (command.done != nullptr) command.done->set_value(EffectResult::Success);
           break;
         case Command::Kind::RequestFrame:
-          mPendingRequests.push_back(FrameRequest{ command.done, command.fenceDone });
+          mPendingRequests.push_back(FrameRequest{ command.done, command.fenceDone,
+            command.waitFences, command.waitTimeoutNanoseconds, command.waitNanoseconds });
           break;
         case Command::Kind::SetRenderSize:
           mRenderWidth.store(command.width, std::memory_order_relaxed);
@@ -1460,7 +1536,20 @@ void EngineImpl::renderLoop() {
         (!mPendingRequests.empty() && mPendingRequests.front().fenceDone != nullptr)) {
       completion = std::make_shared<FrameCompletion>();
     }
-    EffectResult result = renderFrame(error, &completion);
+    EffectResult result = EffectResult::Success;
+    if (!mPendingRequests.empty()) {
+      const FrameRequest& pending = mPendingRequests.front();
+      uint64_t dependencyWait = 0;
+      result = waitForFrameDependencies(pending.waitFences, pending.waitTimeoutNanoseconds,
+        &dependencyWait, [this]() { if (mCore != nullptr) mCore->pollCompletions(); });
+      if (pending.waitNanoseconds != nullptr) *pending.waitNanoseconds = dependencyWait;
+      if (result == EffectResult::DependencyTimeout) {
+        error = "a frame dependency fence timed out";
+      } else if (result == EffectResult::DependencyFailed) {
+        error = "a frame dependency fence failed";
+      }
+    }
+    if (result == EffectResult::Success) result = renderFrame(error, &completion);
     if (mOnFrameSubmitted != nullptr && completion != nullptr && mCore != nullptr &&
         mCore->device() != nullptr) {
       if (result != EffectResult::Success) {
@@ -1733,11 +1822,27 @@ EffectResult EffectEngine::execute() {
   return result;
 }
 
+
 EffectResult EffectEngine::execute(std::shared_ptr<Fence>* const frameFence) {
   EffectResult result = mImpl->execute(frameFence);
   if (result == EffectResult::DeviceLost) {
     result = mImpl->recover() == EffectResult::Success ? mImpl->execute(frameFence) : EffectResult::DeviceLost;
   }
+  return result;
+}
+
+EffectResult EffectEngine::executeWithDependencies(std::shared_ptr<Fence>* const frameFence,
+  const std::vector<std::shared_ptr<Fence>>& waitFences, const uint64_t timeoutNanoseconds,
+  uint64_t* const waitNanoseconds) {
+  uint64_t firstWait = 0;
+  auto result = mImpl->execute(frameFence, waitFences, timeoutNanoseconds, &firstWait);
+  uint64_t retryWait = 0;
+  if (result == EffectResult::DeviceLost) {
+    result = mImpl->recover() == EffectResult::Success
+      ? mImpl->execute(frameFence, waitFences, timeoutNanoseconds, &retryWait)
+      : EffectResult::DeviceLost;
+  }
+  if (waitNanoseconds != nullptr) *waitNanoseconds = firstWait + retryWait;
   return result;
 }
 

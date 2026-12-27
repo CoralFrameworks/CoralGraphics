@@ -61,6 +61,10 @@ enum class EffectResult : uint8_t {
   FramePoolExhausted,
   /** The device or a platform surface was lost and must be recreated. */
   DeviceLost,
+  /** An external frame dependency fence did not signal within the caller's timeout. */
+  DependencyTimeout,
+  /** An external frame dependency fence reported an error. */
+  DependencyFailed,
 };
 
 /** @return a stable, human readable name for @p result. Never null. */

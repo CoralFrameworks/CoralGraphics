@@ -18,6 +18,7 @@
 #define CORAL_EFFECT_ENGINE_H
 
 #include <coral/effect/EffectTypes.h>
+#include <coral/effect/Fence.h>
 
 #include <chrono>
 #include <cstddef>
@@ -26,6 +27,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace backend {
 class Device;
@@ -374,6 +376,20 @@ public:
    * render thread.
    */
   EffectResult execute(std::shared_ptr<Fence>* frameFence);
+
+  /**
+   * Renders one frame after waiting for @p waitFences on the engine's submission path. In the normal
+   * render-thread mode the wait is held by the queued frame request and polls completions between
+   * slices (so another frame of this engine can still progress); in external-drive mode it runs on the
+   * calling thread. This is a CPU wait on the supplied handles, not a backend semaphore dependency.
+   * @param timeoutNanoseconds total wait budget across all fences; Fence::kWaitForEver waits forever.
+   * @param waitNanoseconds optional output receiving the measured fence-wait time.
+   * @return DependencyTimeout/DependencyFailed without submitting a frame when a dependency fails.
+   */
+  EffectResult executeWithDependencies(std::shared_ptr<Fence>* frameFence,
+    const std::vector<std::shared_ptr<Fence>>& waitFences,
+    uint64_t timeoutNanoseconds = Fence::kWaitForEver,
+    uint64_t* waitNanoseconds = nullptr);
 
   // ---- synchronization ---------------------------------------------------------------------------
 
