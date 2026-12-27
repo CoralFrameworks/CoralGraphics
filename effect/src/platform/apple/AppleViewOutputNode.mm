@@ -121,7 +121,9 @@ ResolvedAppleLayer resolveAppleLayer(void* handle) {
 
   CAMetalLayer* layer = [CAMetalLayer layer];
   layer.frame = host.bounds;
+#if TARGET_OS_OSX
   layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+#endif
   layer.contentsScale = host.contentsScale > 0.0 ? host.contentsScale : 1.0;
   layer.opaque = YES;
   [host addSublayer:layer];
