@@ -1974,9 +1974,20 @@ Result GLCommandBuffer::replay() {
         const GLFormatDesc format = describeFormat(texture->meta.format);
         api.glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer->meta.name);
 
-        // glReadPixels reads from the current read framebuffer, so a texture only becomes a read
-        // source once it has been through a render pass. The offset is carried in the pointer slot,
-        // which is how a bound pixel pack buffer is addressed.
+        // glReadPixels reads from the current read framebuffer, not from a texture object.
+        // Bind the FBO that owns this texture explicitly instead of relying on the last render
+        // pass still being bound; an offscreen readback after a pass unbind otherwise reads the
+        // default framebuffer (zeros on an offscreen EGL context).
+        const GLuint sourceNames[1] = { texture->meta.name };
+        const uint64_t sourceKey = GLDevice::makeFramebufferKey(sourceNames, 0, 1);
+        GLuint readFramebuffer = 0;
+        if (!isSuccess(device.acquireFramebuffer(sourceNames, 0, 1, sourceKey, &readFramebuffer))) {
+          api.glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+          break;
+        }
+        api.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFramebuffer);
+        // The offset is carried in the pointer slot, which is how a bound pixel pack buffer is
+        // addressed.
         auto* offsetPointer = reinterpret_cast<void*>(static_cast<uintptr_t>(command.offset));
         // The same alignment rule as the upload paths, on the read side: `glReadPixels` writes rows of
         // `width * bytesPerBlock` padded up to `GL_PACK_ALIGNMENT`, which defaults to 4 and is wrong for any format
@@ -1988,6 +1999,7 @@ Result GLCommandBuffer::replay() {
                 offsetPointer);
         api.glPixelStorei(GL_PACK_ALIGNMENT, 4);
 
+        api.glBindFramebuffer(GL_FRAMEBUFFER, state.framebuffer);
         api.glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         break;
       }
