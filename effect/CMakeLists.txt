@@ -144,6 +144,17 @@ if (ANDROID)
       PRIVATE ${PRIVATE_HDR_DIR} ${SRC_DIR} ${SRC_DIR}/effect
   )
   target_link_libraries(effect_android PUBLIC ${TARGET} android log EGL)
+  # The platform target is compiled before/without inheriting the backend's PRIVATE interface
+  # definitions. Its AndroidHardwareBufferOutputNode must see the actual capability value; an
+  # undefined macro reads as false and silently disables the Vulkan writeback path.
+  if (TARGET backend)
+    get_target_property(_coral_backend_definitions backend INTERFACE_COMPILE_DEFINITIONS)
+    if (_coral_backend_definitions MATCHES "CORAL_BACKEND_HAS_VULKAN=1")
+      target_compile_definitions(effect_android PRIVATE CORAL_BACKEND_HAS_VULKAN=1)
+    else ()
+      target_compile_definitions(effect_android PRIVATE CORAL_BACKEND_HAS_VULKAN=0)
+    endif ()
+  endif ()
   set_target_properties(effect_android PROPERTIES FOLDER Libs)
 endif ()
 

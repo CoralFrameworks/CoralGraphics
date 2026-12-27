@@ -246,7 +246,8 @@ std::shared_ptr<AndroidHardwareBufferAllocation> allocateAndroidHardwareBufferFo
     description.height = height;
     description.layers = 1;
     description.format = candidate.ahbFormat;
-    description.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+    description.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                        AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER;
     AHardwareBuffer* buffer = nullptr;
     if (api->allocate(&description, &buffer) != 0 || buffer == nullptr) continue;
 
