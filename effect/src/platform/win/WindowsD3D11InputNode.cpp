@@ -37,6 +37,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <atomic>
 #include <deque>
 #include <iterator>
@@ -411,6 +412,23 @@ public:
   }
 
 private:
+  bool nativeD3D11ImportAllowed() const {
+    if (mDevice == nullptr) {
+      return false;
+    }
+    const auto& info = mDevice->getInfo();
+    if (info.backend != backend::Backend::Vulkan || info.vendor == nullptr ||
+        std::strcmp(info.vendor, "NVIDIA") != 0) {
+      return true;
+    }
+    // NVIDIA's Vulkan driver does not release the underlying D3D11 allocation when an imported
+    // memory object is freed, even though the Vulkan handle has been closed per the specification.
+    // Keep the hardware decode and stage the transfer through a normal Vulkan texture until that
+    // driver behaviour is fixed; an explicit opt-in remains for validating a newer driver or for
+    // the zero-copy regression test.
+    return std::getenv("CORAL_ALLOW_D3D11_VULKAN_IMPORT") != nullptr;
+  }
+
   void clearImported() {
     mImported = backend::TextureHandle::invalid();
     mImportedYuvFormat = backend::YuvFormat::Undefined;
@@ -521,7 +539,8 @@ private:
       }
     }
 
-    if (yuvFormat == backend::YuvFormat::Undefined && ntHandle && mDevice != nullptr &&
+    if (nativeD3D11ImportAllowed() && yuvFormat == backend::YuvFormat::Undefined && ntHandle &&
+        mDevice != nullptr &&
         mDevice->supportsNativeTextureImport(backend::NativeTextureKind::Direct3D11Texture)) {
       backend::NativeTextureDescriptor descriptor;
       descriptor.kind = backend::NativeTextureKind::Direct3D11Texture;
