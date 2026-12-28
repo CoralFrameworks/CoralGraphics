@@ -910,6 +910,8 @@ class VulkanDevice final : public Device {
   mutable std::mutex mFramebufferMutex;
   HandlePool<QuerySetTag, VulkanQuerySet> mQuerySets;
   HandlePool<FenceTag, VulkanFence> mFences;
+  /** Fence submission objects can be released by the readback worker, not only by the render thread. */
+  mutable std::mutex mFenceMutex;
   HandlePool<SemaphoreTag, VulkanSemaphore> mSemaphores;
   HandlePool<SurfaceTag, VulkanSurface> mSurfaces;
   HandlePool<SwapchainTag, VulkanSwapchain> mSwapchains;
@@ -919,4 +921,3 @@ class VulkanDevice final : public Device {
 } // namespace backend::vulkan
 
 #endif // CORAL_BACKEND_VULKAN_DEVICE_H
-

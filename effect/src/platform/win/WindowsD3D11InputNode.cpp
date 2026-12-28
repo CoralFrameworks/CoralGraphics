@@ -37,6 +37,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <atomic>
 #include <deque>
 #include <iterator>
@@ -284,12 +285,30 @@ public:
       mState->lastMaxCll = maxCll;
       mState->lastMaxFall = maxFall;
     }
-    mState->zeroCopy.store(mImported.valid() || mImportedYuvFormat != backend::YuvFormat::Undefined,
+    mState->zeroCopy.store(mImported.valid() ||
+                               (mImportedYuvFormat != backend::YuvFormat::Undefined &&
+                                   nativeD3D11ImportAllowed()),
                            std::memory_order_relaxed);
 
     if (mImportedYuvFormat != backend::YuvFormat::Undefined) {
       const RenderTime effectiveTimestamp = hasTimestamp ? timestamp : context.timestamp;
       if (!runYuvCompute(width, height, subresource, error)) return false;
+      if (mYuvUploadPending) {
+        backend::TextureCopyRegion lumaRegion;
+        lumaRegion.size = { width, height, 1 };
+        lumaRegion.arrayLayerCount = 1;
+        backend::TextureCopyRegion chromaRegion;
+        chromaRegion.size = { (width + 1) / 2, (height + 1) / 2, 1 };
+        chromaRegion.arrayLayerCount = 1;
+        if (!backend::isSuccess(context.commands->writeTexture(mYuvLuma, lumaRegion,
+                mYuvLumaPixels.data(), mYuvLumaPixels.size(), width * 2)) ||
+            !backend::isSuccess(context.commands->writeTexture(mYuvChroma, chromaRegion,
+                mYuvChromaPixels.data(), mYuvChromaPixels.size(), ((width + 1) / 2) * 4))) {
+          error = "the staged P010 conversion planes could not be uploaded";
+          return false;
+        }
+        mYuvUploadPending = false;
+      }
       // Full-range camera HLG carries more highlight energy than a limited-range phone file; the
       // same ACES exposure darkens/desaturates it too far otherwise.
       const float frameExposure = exposure;
@@ -392,6 +411,12 @@ public:
     mYuvHeight = 0;
     mYuvLumaTexture.Reset();
     mYuvChromaTexture.Reset();
+    mYuvLumaStaging.Reset();
+    mYuvChromaStaging.Reset();
+    mYuvLumaPixels.clear();
+    mYuvChromaPixels.clear();
+    mYuvImportActive = false;
+    mYuvUploadPending = false;
     mYuvLumaUav.Reset();
     mYuvChromaUav.Reset();
     mSourceYView.Reset();
@@ -411,6 +436,23 @@ public:
   }
 
 private:
+  bool nativeD3D11ImportAllowed() const {
+    if (mDevice == nullptr) {
+      return false;
+    }
+    const auto& info = mDevice->getInfo();
+    if (info.backend != backend::Backend::Vulkan || info.vendor == nullptr ||
+        std::strcmp(info.vendor, "NVIDIA") != 0) {
+      return true;
+    }
+    // NVIDIA's Vulkan driver does not release the underlying D3D11 allocation when an imported
+    // memory object is freed, even though the Vulkan handle has been closed per the specification.
+    // Keep the hardware decode and stage the transfer through a normal Vulkan texture until that
+    // driver behaviour is fixed; an explicit opt-in remains for validating a newer driver or for
+    // the zero-copy regression test.
+    return std::getenv("CORAL_ALLOW_D3D11_VULKAN_IMPORT") != nullptr;
+  }
+
   void clearImported() {
     mImported = backend::TextureHandle::invalid();
     mImportedYuvFormat = backend::YuvFormat::Undefined;
@@ -521,7 +563,8 @@ private:
       }
     }
 
-    if (yuvFormat == backend::YuvFormat::Undefined && ntHandle && mDevice != nullptr &&
+    if (nativeD3D11ImportAllowed() && yuvFormat == backend::YuvFormat::Undefined && ntHandle &&
+        mDevice != nullptr &&
         mDevice->supportsNativeTextureImport(backend::NativeTextureKind::Direct3D11Texture)) {
       backend::NativeTextureDescriptor descriptor;
       descriptor.kind = backend::NativeTextureKind::Direct3D11Texture;
@@ -665,6 +708,7 @@ private:
       error = "the P010 compute path has no engine device";
       return false;
     }
+    const bool importAllowed = nativeD3D11ImportAllowed();
     if (mYuvShader == nullptr) {
       static constexpr char kShader[] = R"(
 Texture2DArray<float> Luma : register(t0);
@@ -704,7 +748,10 @@ void main(uint3 id : SV_DispatchThreadID) {
         return false;
       }
     }
-    if (mYuvLumaTexture != nullptr && mYuvWidth == width && mYuvHeight == height) return true;
+    if (mYuvLumaTexture != nullptr && mYuvWidth == width && mYuvHeight == height &&
+        mYuvImportActive == importAllowed) {
+      return true;
+    }
 
     if (mYuvLuma.valid()) mDevice->destroyTexture(mYuvLuma);
     if (mYuvChroma.valid()) mDevice->destroyTexture(mYuvChroma);
@@ -712,6 +759,11 @@ void main(uint3 id : SV_DispatchThreadID) {
     mYuvChroma = backend::TextureHandle::invalid();
     mYuvLumaTexture.Reset();
     mYuvChromaTexture.Reset();
+    mYuvLumaStaging.Reset();
+    mYuvChromaStaging.Reset();
+    mYuvLumaPixels.clear();
+    mYuvChromaPixels.clear();
+    mYuvUploadPending = false;
     mYuvLumaUav.Reset();
     mYuvChromaUav.Reset();
     mSourceYView.Reset();
@@ -727,7 +779,9 @@ void main(uint3 id : SV_DispatchThreadID) {
     lumaDescription.SampleDesc.Count = 1;
     lumaDescription.Usage = D3D11_USAGE_DEFAULT;
     lumaDescription.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
-    lumaDescription.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    lumaDescription.MiscFlags = importAllowed
+                                  ? D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX
+                                  : 0;
     if (FAILED(mD3DDevice->CreateTexture2D(&lumaDescription, nullptr, &mYuvLumaTexture)) ||
         mYuvLumaTexture == nullptr) {
       error = "the P010 luma conversion texture could not be created";
@@ -758,12 +812,55 @@ void main(uint3 id : SV_DispatchThreadID) {
       return false;
     }
 
-    if (!createSharedImport(mYuvLumaTexture.Get(), backend::PixelFormat::R16_UNORM, width, height, &mYuvLuma,
-            error) ||
-        !createSharedImport(mYuvChromaTexture.Get(), backend::PixelFormat::R16G16_UNORM, (width + 1) / 2,
-            (height + 1) / 2, &mYuvChroma, error)) {
-      return false;
+    if (importAllowed) {
+      if (!createSharedImport(mYuvLumaTexture.Get(), backend::PixelFormat::R16_UNORM, width, height, &mYuvLuma,
+              error) ||
+          !createSharedImport(mYuvChromaTexture.Get(), backend::PixelFormat::R16G16_UNORM, (width + 1) / 2,
+              (height + 1) / 2, &mYuvChroma, error)) {
+        return false;
+      }
+    } else {
+      const auto usage = static_cast<backend::TextureUsages>(backend::TextureUsage::Sampled);
+      backend::TextureDescriptor luma = backend::TextureDescriptor::texture2D(
+        width, height, backend::PixelFormat::R16_UNORM, usage);
+      luma.label = "effect/win-d3d11-yuv-luma";
+      if (!backend::isSuccess(mDevice->createTexture(luma, &mYuvLuma))) {
+        error = "the staged P010 luma texture could not be created";
+        return false;
+      }
+      backend::TextureDescriptor chroma = backend::TextureDescriptor::texture2D(
+        (width + 1) / 2, (height + 1) / 2, backend::PixelFormat::R16G16_UNORM, usage);
+      chroma.label = "effect/win-d3d11-yuv-chroma";
+      if (!backend::isSuccess(mDevice->createTexture(chroma, &mYuvChroma))) {
+        mDevice->destroyTexture(mYuvLuma);
+        mYuvLuma = backend::TextureHandle::invalid();
+        error = "the staged P010 chroma texture could not be created";
+        return false;
+      }
+      D3D11_TEXTURE2D_DESC lumaStaging = lumaDescription;
+      lumaStaging.Usage = D3D11_USAGE_STAGING;
+      lumaStaging.BindFlags = 0;
+      lumaStaging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      lumaStaging.MiscFlags = 0;
+      if (FAILED(mD3DDevice->CreateTexture2D(&lumaStaging, nullptr, &mYuvLumaStaging)) ||
+          mYuvLumaStaging == nullptr) {
+        error = "the staged P010 luma staging texture could not be created";
+        return false;
+      }
+      D3D11_TEXTURE2D_DESC chromaStaging = chromaDescription;
+      chromaStaging.Usage = D3D11_USAGE_STAGING;
+      chromaStaging.BindFlags = 0;
+      chromaStaging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+      chromaStaging.MiscFlags = 0;
+      if (FAILED(mD3DDevice->CreateTexture2D(&chromaStaging, nullptr, &mYuvChromaStaging)) ||
+          mYuvChromaStaging == nullptr) {
+        error = "the staged P010 chroma staging texture could not be created";
+        return false;
+      }
+      mYuvLumaPixels.resize(static_cast<size_t>(width) * height * 2);
+      mYuvChromaPixels.resize(static_cast<size_t>((width + 1) / 2) * ((height + 1) / 2) * 4);
     }
+    mYuvImportActive = importAllowed;
     mYuvWidth = width;
     mYuvHeight = height;
     return true;
@@ -836,6 +933,40 @@ void main(uint3 id : SV_DispatchThreadID) {
     while (mD3DContext->GetData(mYuvQuery.Get(), nullptr, 0, 0) == S_FALSE) {
       std::this_thread::yield();
     }
+    if (!mYuvImportActive) {
+      // The NVIDIA Vulkan driver leaks the imported allocation when the external-memory import is
+      // released, so upload through normal Vulkan textures instead of sharing the D3D11 planes.
+      mD3DContext->CopyResource(mYuvLumaStaging.Get(), mYuvLumaTexture.Get());
+      mD3DContext->CopyResource(mYuvChromaStaging.Get(), mYuvChromaTexture.Get());
+      const auto readPlane = [this](ID3D11Texture2D* staging, std::vector<uint8_t>& pixels,
+                                   const uint32_t rowBytes, const uint32_t rows) {
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (staging == nullptr ||
+            FAILED(mD3DContext->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)) ||
+            mapped.pData == nullptr) {
+          return false;
+        }
+        for (uint32_t row = 0; row < rows; ++row) {
+          std::memcpy(pixels.data() + static_cast<size_t>(row) * rowBytes,
+                      static_cast<const uint8_t*>(mapped.pData) +
+                          static_cast<size_t>(row) * mapped.RowPitch,
+                      rowBytes);
+        }
+        mD3DContext->Unmap(staging, 0);
+        return true;
+      };
+      const bool lumaRead = readPlane(mYuvLumaStaging.Get(), mYuvLumaPixels, width * 2, height);
+      const bool chromaRead = readPlane(mYuvChromaStaging.Get(), mYuvChromaPixels,
+                                        ((width + 1) / 2) * 4, (height + 1) / 2);
+      if (!lumaRead || !chromaRead) {
+        if (lumaShared) lumaMutex->ReleaseSync(0);
+        if (chromaShared) chromaMutex->ReleaseSync(0);
+        if (sourceShared) sourceMutex->ReleaseSync(0);
+        error = "the staged P010 conversion planes could not be read back";
+        return false;
+      }
+      mYuvUploadPending = true;
+    }
     if (lumaShared) lumaMutex->ReleaseSync(0);
     if (chromaShared) chromaMutex->ReleaseSync(0);
     if (sourceShared) sourceMutex->ReleaseSync(0);
@@ -897,6 +1028,12 @@ void main(uint3 id : SV_DispatchThreadID) {
   ComPtr<ID3D11Query> mYuvQuery;
   ComPtr<ID3D11Texture2D> mYuvLumaTexture;
   ComPtr<ID3D11Texture2D> mYuvChromaTexture;
+  ComPtr<ID3D11Texture2D> mYuvLumaStaging;
+  ComPtr<ID3D11Texture2D> mYuvChromaStaging;
+  std::vector<uint8_t> mYuvLumaPixels;
+  std::vector<uint8_t> mYuvChromaPixels;
+  bool mYuvImportActive = false;
+  bool mYuvUploadPending = false;
   ComPtr<ID3D11UnorderedAccessView> mYuvLumaUav;
   ComPtr<ID3D11UnorderedAccessView> mYuvChromaUav;
   ComPtr<ID3D11ShaderResourceView> mSourceYView;
