@@ -1479,6 +1479,7 @@ Result VulkanDevice::oneShot(const char* label, const std::function<void(VkComma
 // ==================================================================================================
 
 Result VulkanDevice::createFence(const FenceDescriptor& descriptor, FenceHandle* outFence) {
+  const std::lock_guard<std::mutex> fenceLock(mFenceMutex);
   if (outFence == nullptr) return Result::InvalidArgument;
   *outFence = FenceHandle::invalid();
 
@@ -1496,6 +1497,7 @@ Result VulkanDevice::createFence(const FenceDescriptor& descriptor, FenceHandle*
 }
 
 void VulkanDevice::destroyFence(const FenceHandle fenceHandle) {
+  const std::lock_guard<std::mutex> fenceLock(mFenceMutex);
   if (VulkanFence* fence = mFences.get(fenceHandle); fence != nullptr) {
     if (fence->fence != VK_NULL_HANDLE) mApi->vkDestroyFence(mDevice, fence->fence, nullptr);
     fence->fence = VK_NULL_HANDLE;
@@ -3080,4 +3082,3 @@ void VulkanDevice::appendDiagnostics(std::string& out) const {
 }
 
 } // namespace backend::vulkan
-

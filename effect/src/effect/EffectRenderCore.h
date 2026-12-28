@@ -38,6 +38,7 @@
 #include <coral/backend/Pipelines.h>
 #include <coral/backend/Types.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -252,7 +253,8 @@ private:
   backend::Device* mDevice = nullptr;
   backend::FenceHandle mFence = backend::FenceHandle::invalid();
   std::shared_ptr<FrameCompletion> mCompletion;
-  bool mDone = false;
+  /** Written by the render thread's completion poll and read by a readback worker's wait(). */
+  std::atomic<bool> mDone{ false };
 };
 
 // ==================================================================================================
